@@ -3,9 +3,16 @@ import React from 'react';
 interface EnergyBarsProps {
   energy: number; // 1 to 10
   isPlaying?: boolean;
+  activeColor?: string;
+  activeRgb?: string;
 }
 
-export const EnergyBars: React.FC<EnergyBarsProps> = ({ energy, isPlaying = false }) => {
+export const EnergyBars: React.FC<EnergyBarsProps> = ({
+  energy,
+  isPlaying = false,
+  activeColor = '#E5A93C',
+  activeRgb = '229, 169, 60',
+}) => {
   const heights = [6, 8, 10, 12, 14, 16, 18, 20, 22, 24];
 
   return (
@@ -20,18 +27,21 @@ export const EnergyBars: React.FC<EnergyBarsProps> = ({ energy, isPlaying = fals
         return (
           <span
             key={idx}
-            style={{ height: `${h}px` }}
-            className={`w-[3px] rounded-full transition-all duration-150 ${
-              isLit
+            style={{
+              height: `${h}px`,
+              backgroundColor: isLit
                 ? isPlaying
-                  ? isHighPeak
-                    ? 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.75)]'
-                    : 'bg-[#E5A93C] shadow-[0_0_6px_rgba(229,169,60,0.5)]'
+                  ? activeColor
                   : isHighPeak
-                  ? 'bg-amber-400'
-                  : 'bg-[#E5A93C]'
-                : 'bg-white/[0.08]'
-            }`}
+                  ? '#fbbf24'
+                  : '#E5A93C'
+                : 'rgba(255, 255, 255, 0.08)',
+              boxShadow:
+                isLit && isPlaying
+                  ? `0 0 8px rgba(${activeRgb}, 0.7)`
+                  : 'none',
+            }}
+            className="w-[3px] rounded-full transition-all duration-300"
           />
         );
       })}

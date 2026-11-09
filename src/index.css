@@ -7,6 +7,11 @@
     --font-serif: 'Cormorant Garamond', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
+    --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html {
+    scroll-behavior: smooth;
   }
 
   html, body {
@@ -17,10 +22,13 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     overscroll-behavior-y: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   button, a, [role="button"] {
     touch-action: manipulation;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
@@ -37,6 +45,21 @@
 .font-mono-tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Continuous GPU-accelerated vinyl rotation that pauses smoothly in place without snapping */
+@keyframes nocturn-vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-platter-spin {
+  animation: nocturn-vinyl-spin 4.6s linear infinite;
+  will-change: transform;
 }
 
 /* iPhone & Android Safe Area Inset Utilities */
@@ -79,5 +102,3 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #383a47;
 }
-
-

@@ -25,6 +25,8 @@ import {
   Sliders,
   Disc3,
   Check,
+  Mail,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   LANGUAGES,
@@ -43,6 +45,12 @@ import { SignInModal } from './components/SignInModal';
 import { MobileInstallModal } from './components/MobileInstallModal';
 import { AcousticDeckVisualizer } from './components/AcousticDeckVisualizer';
 import { partySynth, PlaybackSource, prefetchTrackAudio, triggerHaptic } from './utils/audioSynth';
+import {
+  ChameleonTheme,
+  DEFAULT_CHAMELEON_THEME,
+  extractChameleonTheme,
+  getSignatureThemeForTrack,
+} from './utils/colorExtractor';
 
 type WizardStep = 1 | 2 | 3 | 4 | 'playlist';
 
@@ -81,6 +89,7 @@ export default function App() {
   const [audioMode, setAudioMode] = useState<PlaybackSource>('stream');
   const [resolvedSource, setResolvedSource] = useState<PlaybackSource>('stream');
   const [currentArtworkUrl, setCurrentArtworkUrl] = useState<string | null>(null);
+  const [chameleonTheme, setChameleonTheme] = useState<ChameleonTheme>(DEFAULT_CHAMELEON_THEME);
   const [isMuted, setIsMuted] = useState(false);
   const [hookElapsedSec, setHookElapsedSec] = useState(0);
   const [transitionDirection, setTransitionDirection] = useState<1 | -1>(1);
@@ -210,6 +219,35 @@ export default function App() {
   useEffect(() => {
     setHookElapsedSec(0);
   }, [currentTrackIndex, currentTrack?.id]);
+
+  // Chameleon Room Glow: Extract dominant palette from Apple Music artwork or track signature
+  useEffect(() => {
+    if (!currentTrack) {
+      setChameleonTheme(DEFAULT_CHAMELEON_THEME);
+      return;
+    }
+
+    // Apply instant signature palette immediately on track change
+    const instantSignature = getSignatureThemeForTrack(currentTrack);
+    setChameleonTheme((prev) =>
+      currentArtworkUrl && prev.source === 'artwork' ? prev : instantSignature
+    );
+
+    let cancelled = false;
+    if (currentArtworkUrl) {
+      extractChameleonTheme(currentArtworkUrl, currentTrack).then((extracted) => {
+        if (!cancelled) {
+          setChameleonTheme(extracted);
+        }
+      });
+    } else {
+      setChameleonTheme(instantSignature);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrack, currentArtworkUrl]);
 
   // Toggle language selection in Step 1
   const toggleLanguage = (langId: LanguageId) => {
@@ -424,17 +462,47 @@ export default function App() {
   const activeCrowdLabel =
     CROWD_SIZES.find((c) => c.id === crowdSize)?.label || '10-20';
 
+  const activeGlowTheme =
+    step === 'playlist' && isApprovedAndPlaying ? chameleonTheme : DEFAULT_CHAMELEON_THEME;
+
   return (
-    <div className="min-h-screen bg-[#070709] text-[#F5F3EF] flex flex-col relative selection:bg-[#E5A93C] selection:text-[#070709]">
-      {/* Subtle Ambient Warm Champagne Lighting */}
+    <div
+      className="min-h-screen bg-[#070709] text-[#F5F3EF] flex flex-col relative selection:bg-[#E5A93C] selection:text-[#070709]"
+      style={
+        {
+          '--chameleon-primary': activeGlowTheme.primaryHex,
+          '--chameleon-rgb': activeGlowTheme.primaryRgb,
+          '--chameleon-secondary-rgb': activeGlowTheme.secondaryRgb,
+        } as React.CSSProperties
+      }
+    >
+      {/* Album-Reactive Chameleon Room Glow (Multi-Layer Ambient Studio Wash) */}
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 h-[420px] opacity-30"
+        className="pointer-events-none fixed inset-x-0 top-0 h-[560px] transition-all duration-1000"
         style={{
-          background:
-            'radial-gradient(60% 50% at 50% 0%, rgba(229, 169, 60, 0.16) 0%, rgba(7, 7, 9, 0) 100%)',
+          opacity: isApprovedAndPlaying && isPlaying ? 0.52 : 0.3,
+          background: `radial-gradient(68% 58% at 50% 0%, rgba(${activeGlowTheme.primaryRgb}, 0.24) 0%, rgba(${activeGlowTheme.secondaryRgb}, 0.1) 48%, rgba(7, 7, 9, 0) 100%)`,
         }}
         aria-hidden="true"
       />
+      {step === 'playlist' && isApprovedAndPlaying && (
+        <motion.div
+          animate={{
+            opacity: isPlaying ? [0.16, 0.3, 0.16] : 0.1,
+            scale: isPlaying ? [0.96, 1.06, 0.96] : 1,
+          }}
+          transition={{
+            duration: currentTrack ? Math.max(2.2, (60 / currentTrack.bpm) * 4) : 3.2,
+            repeat: isPlaying ? Infinity : 0,
+            ease: 'easeInOut',
+          }}
+          className="pointer-events-none fixed inset-x-0 top-24 h-[620px] transition-colors duration-1000"
+          style={{
+            background: `radial-gradient(50% 50% at 50% 35%, rgba(${activeGlowTheme.primaryRgb}, 0.22) 0%, rgba(${activeGlowTheme.secondaryRgb}, 0.08) 55%, rgba(7, 7, 9, 0) 100%)`,
+          }}
+          aria-hidden="true"
+        />
+      )}
 
       {/* =====================================================================
           STRICT 3-ZONE TOP BAR CONTRACT
@@ -572,12 +640,19 @@ export default function App() {
           MAIN WORKSPACE
       ===================================================================== */}
       <main className="flex-1 relative z-10">
-        {/* -------------------------------------------------------------------
-            STEP 1: LUXURY HERO + STEP 01 LANGUAGE SELECTOR
-        ------------------------------------------------------------------- */}
-        {step === 1 && (
-          <div>
-            {/* Editorial & Hardware Hero Section */}
+        <AnimatePresence mode="wait">
+          {/* -------------------------------------------------------------------
+              STEP 1: LUXURY HERO + STEP 01 LANGUAGE SELECTOR
+          ------------------------------------------------------------------- */}
+          {step === 1 && (
+            <motion.div
+              key="step-1"
+              initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
+              transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {/* Editorial & Hardware Hero Section */}
             <section className="max-w-[1280px] mx-auto px-6 sm:px-10 pt-8 sm:pt-10 pb-12 sm:pb-14 border-b border-white/[0.07]">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
                 {/* Left Column: Brand Proposition */}
@@ -753,11 +828,20 @@ export default function App() {
                 {LANGUAGES.map((lang, index) => {
                   const isSelected = selectedLanguages.includes(lang.id);
                   return (
-                    <button
+                    <motion.button
                       key={lang.id}
                       type="button"
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.42,
+                        delay: index * 0.05,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      whileHover={{ y: -4 }}
+                      whileTap={{ scale: 0.985 }}
                       onClick={() => toggleLanguage(lang.id)}
-                      className={`group text-left rounded-2xl p-6 sm:p-7 border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[180px] ${
+                      className={`group text-left rounded-2xl p-6 sm:p-7 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[180px] ${
                         isSelected
                           ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
                           : 'border-white/[0.08] bg-[#0C0D12] hover:border-white/25'
@@ -769,9 +853,9 @@ export default function App() {
                             0{index + 1} · {lang.readyCount} TRACKS READY
                           </span>
                           <span
-                            className={`w-6 h-6 rounded-full border flex items-center justify-center transition-colors ${
+                            className={`w-6 h-6 rounded-full border flex items-center justify-center transition-all duration-300 ${
                               isSelected
-                                ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709]'
+                                ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709] scale-105'
                                 : 'border-white/15 text-transparent group-hover:border-white/30'
                             }`}
                           >
@@ -793,19 +877,26 @@ export default function App() {
                           {isSelected ? 'Included in Set' : 'Click to add'}
                         </span>
                       </div>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
             </section>
-          </div>
+          </motion.div>
         )}
 
         {/* -------------------------------------------------------------------
             STEP 2: WHAT KIND? (SONIC STYLES / GENRES)
         ------------------------------------------------------------------- */}
         {step === 2 && (
-          <section className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28">
+          <motion.section
+            key="step-2"
+            initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
+            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28"
+          >
             {/* Step Progress Header */}
             <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
               <button
@@ -852,7 +943,7 @@ export default function App() {
                   setStep(3);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 self-start md:self-auto shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
+                className="px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 self-start md:self-auto shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
               >
                 <span>Next: Night Phase</span>
                 <ArrowRight className="w-4 h-4" />
@@ -873,14 +964,23 @@ export default function App() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                    {langConfig.genres.map((genre) => {
+                    {langConfig.genres.map((genre, gIdx) => {
                       const isSelected = selectedGenres.includes(genre.id);
                       return (
-                        <button
+                        <motion.button
                           key={genre.id}
                           type="button"
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{
+                            duration: 0.36,
+                            delay: gIdx * 0.035,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                          whileHover={{ y: -3 }}
+                          whileTap={{ scale: 0.98 }}
                           onClick={() => toggleGenre(genre.id)}
-                          className={`text-left rounded-2xl p-6 border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[138px] ${
+                          className={`text-left rounded-2xl p-6 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[138px] ${
                             isSelected
                               ? 'border-[#E5A93C] bg-[#14151E] shadow-[0_10px_30px_rgba(229,169,60,0.1)]'
                               : 'border-white/[0.08] bg-[#0C0D12] hover:border-white/25'
@@ -891,9 +991,9 @@ export default function App() {
                               {genre.label}
                             </span>
                             <span
-                              className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                              className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-all duration-300 ${
                                 isSelected
-                                  ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709]'
+                                  ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709] scale-105'
                                   : 'border-white/15 text-transparent'
                               }`}
                             >
@@ -905,21 +1005,28 @@ export default function App() {
                             <span>{genre.readyCount} ready</span>
                             {isSelected && <span className="text-[#E5A93C]">Active</span>}
                           </div>
-                        </button>
+                        </motion.button>
                       );
                     })}
                   </div>
                 </div>
               ))}
             </div>
-          </section>
+          </motion.section>
         )}
 
         {/* -------------------------------------------------------------------
             STEP 3: WHERE IN THE NIGHT ARE WE?
         ------------------------------------------------------------------- */}
         {step === 3 && (
-          <section className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28">
+          <motion.section
+            key="step-3"
+            initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
+            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28"
+          >
             <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
               <button
                 type="button"
@@ -962,15 +1069,24 @@ export default function App() {
                 const isSelected = nightPhase === phase.id;
                 const meta = NIGHT_PHASE_META[phase.id];
                 return (
-                  <button
+                  <motion.button
                     key={phase.id}
                     type="button"
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.42,
+                      delay: idx * 0.055,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    whileHover={{ y: -4 }}
+                    whileTap={{ scale: 0.985 }}
                     onClick={() => {
                       setNightPhase(phase.id);
                       setStep(4);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className={`group text-left rounded-2xl p-7 sm:p-8 border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[210px] ${
+                    className={`group text-left rounded-2xl p-7 sm:p-8 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[210px] ${
                       isSelected
                         ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
                         : 'border-white/[0.08] bg-[#0C0D12] hover:border-[#E5A93C]/60'
@@ -994,22 +1110,29 @@ export default function App() {
 
                     <div className="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-400">
                       <span>{meta.cueStyle}</span>
-                      <span className="text-[#E5A93C] font-medium inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                      <span className="text-[#E5A93C] font-medium inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform duration-300">
                         Select Phase <ArrowRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
-          </section>
+          </motion.section>
         )}
 
         {/* -------------------------------------------------------------------
             STEP 4: HOW MANY PEOPLE?
         ------------------------------------------------------------------- */}
         {step === 4 && (
-          <section className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28">
+          <motion.section
+            key="step-4"
+            initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
+            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28"
+          >
             <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
               <button
                 type="button"
@@ -1051,14 +1174,23 @@ export default function App() {
               {CROWD_SIZES.map((crowd, idx) => {
                 const isSelected = crowdSize === crowd.id;
                 return (
-                  <button
+                  <motion.button
                     key={crowd.id}
                     type="button"
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.42,
+                      delay: idx * 0.06,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    whileHover={{ y: -4 }}
+                    whileTap={{ scale: 0.985 }}
                     onClick={() => {
                       setCrowdSize(crowd.id);
                       buildAndOpenSet(selectedLanguages, selectedGenres, nightPhase, crowd.id);
                     }}
-                    className={`group text-left rounded-2xl p-8 border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[220px] ${
+                    className={`group text-left rounded-2xl p-8 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[220px] ${
                       isSelected
                         ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
                         : 'border-white/[0.08] bg-[#0C0D12] hover:border-[#E5A93C]'
@@ -1078,20 +1210,27 @@ export default function App() {
 
                     <div className="mt-8 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-[#E5A93C] font-medium">
                       <span>Generate Tonight&apos;s Set</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-300" />
                     </div>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
-          </section>
+          </motion.section>
         )}
 
         {/* -------------------------------------------------------------------
             STEP 5: TONIGHT'S SET — PLAYLIST APPROVAL, SHUFFLE, SKIP & LIVE HOOK DECK
         ------------------------------------------------------------------- */}
         {step === 'playlist' && (
-          <section className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-36">
+          <motion.section
+            key="step-playlist"
+            initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
+            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-20"
+          >
             {/* Top Sub-bar */}
             <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
               <button
@@ -1194,7 +1333,7 @@ export default function App() {
               ))}
             </div>
 
-            {/* LIVE MASTER HOOK CONSOLE (Supports Swipe Left/Right on iPhone & Android) */}
+            {/* LIVE MASTER HOOK CONSOLE (Supports Swipe Left/Right on iPhone & Android + Chameleon Room Glow) */}
             {isApprovedAndPlaying && currentTrack && (
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
@@ -1202,20 +1341,34 @@ export default function App() {
                 transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                 onTouchStart={handleDeckTouchStart}
                 onTouchEnd={handleDeckTouchEnd}
-                className="mt-8 rounded-2xl border border-[#E5A93C]/40 bg-[#0E1016] p-5 sm:p-7 shadow-[0_20px_70px_rgba(0,0,0,0.75)] relative overflow-hidden"
+                className="mt-8 rounded-2xl border bg-[#0E1016] p-5 sm:p-7 relative overflow-hidden transition-all duration-700"
+                style={{
+                  borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.45)`,
+                  boxShadow: isPlaying
+                    ? `0 24px 80px -12px rgba(${chameleonTheme.primaryRgb}, 0.25), 0 20px 70px rgba(0,0,0,0.8)`
+                    : '0 20px 70px rgba(0,0,0,0.75)',
+                }}
               >
+                {/* Persistent Chameleon Ambient Wash Across Master Console */}
+                <div
+                  className="pointer-events-none absolute inset-0 transition-all duration-1000"
+                  style={{
+                    opacity: isPlaying ? 0.26 : 0.12,
+                    background: `radial-gradient(65% 90% at 18% 50%, rgba(${chameleonTheme.primaryRgb}, 0.32) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.12) 48%, rgba(14, 16, 22, 0) 100%)`,
+                  }}
+                />
+
                 {/* Kinetic Sonic Ripple across Master Console on Play/Pause or Track Change */}
                 <AnimatePresence mode="popLayout">
                   <motion.div
                     key={`console-wave-${transitionCount}`}
-                    initial={{ opacity: 0.45, scale: 0.85 }}
+                    initial={{ opacity: 0.48, scale: 0.85 }}
                     animate={{ opacity: 0, scale: 1.5 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
                     className="pointer-events-none absolute inset-0"
                     style={{
-                      background:
-                        'radial-gradient(55% 80% at 25% 50%, rgba(229, 169, 60, 0.25) 0%, rgba(14, 16, 22, 0) 100%)',
+                      background: `radial-gradient(55% 80% at 25% 50%, rgba(${chameleonTheme.primaryRgb}, 0.35) 0%, rgba(14, 16, 22, 0) 100%)`,
                     }}
                   />
                 </AnimatePresence>
@@ -1223,7 +1376,10 @@ export default function App() {
                 <div className="flex flex-col lg:flex-row gap-6 items-stretch lg:items-center justify-between relative z-10">
                   {/* Left: Active Track Telemetry & Controls */}
                   <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-tabular uppercase tracking-wider text-[#E5A93C]">
+                    <div
+                      className="flex flex-wrap items-center gap-2.5 text-xs font-mono-tabular uppercase tracking-wider transition-colors duration-700"
+                      style={{ color: chameleonTheme.primaryHex }}
+                    >
                       <Disc3 className={`w-4 h-4 ${isPlaying ? 'animate-spin' : ''}`} />
                       <AnimatePresence mode="wait">
                         <motion.span
@@ -1243,6 +1399,17 @@ export default function App() {
                       </span>
                       <span>·</span>
                       <span>{currentTrack.bpm} BPM</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1.5 text-zinc-300">
+                        <span
+                          className="w-2 h-2 rounded-full transition-colors duration-700"
+                          style={{
+                            backgroundColor: chameleonTheme.primaryHex,
+                            boxShadow: `0 0 8px rgba(${chameleonTheme.primaryRgb}, 0.9)`,
+                          }}
+                        />
+                        {chameleonTheme.primaryHex}
+                      </span>
                     </div>
 
                     {/* Directional Animated Track Title & Artist on Track Change */}
@@ -1286,14 +1453,19 @@ export default function App() {
                         <span>
                           HOOK IN {currentTrack.hookStart} (+{hookElapsedSec}s elapsed)
                         </span>
-                        <span className="text-[#E5A93C]">
+                        <span
+                          className="transition-colors duration-700"
+                          style={{ color: chameleonTheme.primaryHex }}
+                        >
                           NEXT TRACK DROP AT {currentTrack.hookEnd}
                         </span>
                       </div>
                       <div className="w-full h-2 bg-black rounded-full overflow-hidden border border-white/[0.06]">
                         <div
-                          className="h-full bg-[#E5A93C] transition-all duration-300"
+                          className="h-full transition-all duration-300"
                           style={{
+                            background: `linear-gradient(90deg, ${chameleonTheme.primaryHex} 0%, ${chameleonTheme.secondaryHex} 100%)`,
+                            boxShadow: `0 0 12px rgba(${chameleonTheme.primaryRgb}, 0.65)`,
                             width: `${Math.min(
                               100,
                               (hookElapsedSec /
@@ -1324,7 +1496,13 @@ export default function App() {
                         whileTap={{ scale: 0.93 }}
                         type="button"
                         onClick={handleTogglePlayPause}
-                        className="relative px-6 h-10 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap overflow-hidden"
+                        style={{
+                          backgroundColor: chameleonTheme.primaryHex,
+                          boxShadow: isPlaying
+                            ? `0 0 24px rgba(${chameleonTheme.primaryRgb}, 0.4)`
+                            : 'none',
+                        }}
+                        className="relative px-6 h-10 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 hover:brightness-110 transition-all duration-500 cursor-pointer whitespace-nowrap overflow-hidden"
                       >
                         <AnimatePresence mode="wait">
                           <motion.span
@@ -1417,6 +1595,7 @@ export default function App() {
                     activeSource={resolvedSource}
                     artworkUrl={currentArtworkUrl}
                     transitionTrigger={transitionCount}
+                    chameleonTheme={chameleonTheme}
                   />
                 </div>
               </motion.div>
@@ -1449,8 +1628,15 @@ export default function App() {
                       setIsApprovedAndPlaying(true);
                       setIsPlaying(true);
                     }}
-                    className={`relative group px-4 sm:px-6 py-4 flex items-center justify-between gap-4 transition-colors cursor-pointer ${
-                      isCurrent ? 'bg-[#E5A93C]/[0.08]' : 'hover:bg-white/[0.02]'
+                    style={
+                      isCurrent
+                        ? {
+                            background: `linear-gradient(90deg, rgba(${chameleonTheme.primaryRgb}, 0.14) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.04) 60%, rgba(11, 12, 16, 0) 100%)`,
+                          }
+                        : undefined
+                    }
+                    className={`relative group px-4 sm:px-6 py-4 flex items-center justify-between gap-4 transition-all duration-500 cursor-pointer ${
+                      isCurrent ? '' : 'hover:bg-white/[0.02]'
                     }`}
                   >
                     {/* Left: Drag Handle + Index + Title & Unboxed Metadata */}
@@ -1463,18 +1649,16 @@ export default function App() {
                       </div>
 
                       <span
-                        className={`font-mono-tabular text-xs sm:text-sm font-semibold w-6 shrink-0 ${
-                          isCurrent ? 'text-[#E5A93C]' : 'text-zinc-500'
-                        }`}
+                        className="font-mono-tabular text-xs sm:text-sm font-semibold w-6 shrink-0 transition-colors duration-500"
+                        style={{ color: isCurrent ? chameleonTheme.primaryHex : '#71717a' }}
                       >
                         {String(idx + 1).padStart(2, '0')}
                       </span>
 
                       <div className="min-w-0 flex-1">
                         <div
-                          className={`font-display text-base sm:text-xl font-bold tracking-tight truncate ${
-                            isCurrent ? 'text-[#E5A93C]' : 'text-[#F5F3EF]'
-                          }`}
+                          className="font-display text-base sm:text-xl font-bold tracking-tight truncate transition-colors duration-500"
+                          style={{ color: isCurrent ? chameleonTheme.primaryHex : '#F5F3EF' }}
                         >
                           {track.title}
                         </div>
@@ -1496,6 +1680,8 @@ export default function App() {
                         <EnergyBars
                           energy={track.energy}
                           isPlaying={isCurrent && isPlaying}
+                          activeColor={chameleonTheme.primaryHex}
+                          activeRgb={chameleonTheme.primaryRgb}
                         />
                       </div>
 
@@ -1561,14 +1747,19 @@ export default function App() {
                   <div
                     onTouchStart={handleDeckTouchStart}
                     onTouchEnd={handleDeckTouchEnd}
-                    className="w-full py-2.5 sm:py-3 px-4 sm:px-6 rounded-2xl bg-[#12141C]/95 backdrop-blur-xl border border-[#E5A93C]/50 text-[#F5F3EF] flex items-center justify-between gap-3 sm:gap-4 shadow-[0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden"
+                    style={{
+                      borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.55)`,
+                      boxShadow: `0 20px 60px rgba(0,0,0,0.88), 0 0 36px -8px rgba(${chameleonTheme.primaryRgb}, 0.3)`,
+                    }}
+                    className="w-full py-2.5 sm:py-3 px-4 sm:px-6 rounded-2xl bg-[#12141C]/95 backdrop-blur-xl border text-[#F5F3EF] flex items-center justify-between gap-3 sm:gap-4 overflow-hidden transition-all duration-700"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <motion.button
                         whileTap={{ scale: 0.88 }}
                         type="button"
                         onClick={handleTogglePlayPause}
-                        className="w-11 h-11 rounded-xl bg-[#E5A93C] text-[#070709] flex items-center justify-center shrink-0 cursor-pointer hover:brightness-110 transition-all"
+                        style={{ backgroundColor: chameleonTheme.primaryHex }}
+                        className="w-11 h-11 rounded-xl text-[#070709] flex items-center justify-center shrink-0 cursor-pointer hover:brightness-110 transition-all duration-500"
                         aria-label={isPlaying ? 'Pause' : 'Play'}
                       >
                         <AnimatePresence mode="wait">
@@ -1628,7 +1819,8 @@ export default function App() {
                         whileTap={{ scale: 0.92, x: 3 }}
                         type="button"
                         onClick={handleSkipNext}
-                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all whitespace-nowrap"
+                        style={{ backgroundColor: chameleonTheme.primaryHex }}
+                        className="min-h-[44px] px-4 py-2 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all duration-500 whitespace-nowrap"
                       >
                         <span>Skip</span>
                         <SkipForward className="w-4 h-4" />
@@ -1638,9 +1830,49 @@ export default function App() {
                 )}
               </div>
             </div>
-          </section>
+          </motion.section>
         )}
+        </AnimatePresence>
       </main>
+
+      {/* =====================================================================
+          CREATOR & CUSTOM APP DEVELOPMENT FOOTER (TANMAY AGARWAL)
+      ===================================================================== */}
+      <footer
+        className={`relative z-10 border-t border-white/[0.07] bg-[#060608]/90 backdrop-blur-md transition-all duration-700 ${
+          step === 'playlist' ? 'pb-28 sm:pb-32' : 'pb-safe'
+        }`}
+      >
+        <div className="max-w-[1280px] mx-auto px-6 sm:px-10 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+          <div>
+            <div className="flex items-center gap-2.5 text-xs font-mono-tabular uppercase tracking-widest text-zinc-500">
+              <span className="text-[#F5F3EF] font-semibold">NOCTURN</span>
+              <span aria-hidden="true">·</span>
+              <span>PRIVATE ROOM SOUND &amp; HOOK ENGINE</span>
+            </div>
+            <p className="text-sm sm:text-base text-zinc-300 mt-1.5">
+              Made by{' '}
+              <span className="font-display font-bold text-[#F5F3EF] tracking-tight">
+                Tanmay Agarwal
+              </span>{' '}
+              <span className="text-zinc-500 font-mono-tabular text-xs ml-1.5">
+                · Want a custom app built for you? Get in touch:
+              </span>
+            </p>
+          </div>
+
+          <motion.a
+            whileHover={{ y: -2, scale: 1.01 }}
+            whileTap={{ scale: 0.97 }}
+            href="mailto:agarwaltanmay7@gmail.com?subject=Custom%20App%20Development%20Inquiry%20%E2%80%94%20Tanmay%20Agarwal&body=Hi%20Tanmay%2C%0A%0AI%20saw%20your%20work%20on%20NOCTURN%20and%20would%20love%20to%20discuss%20building%20an%20app%20together."
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#12141C] hover:bg-[#E5A93C] text-[#F5F3EF] hover:text-[#070709] border border-[#E5A93C]/45 hover:border-[#E5A93C] text-xs sm:text-sm font-mono-tabular font-semibold inline-flex items-center gap-2.5 transition-all duration-300 shadow-[0_8px_30px_rgba(229,169,60,0.12)] cursor-pointer shrink-0 group"
+          >
+            <Mail className="w-4 h-4 text-[#E5A93C] group-hover:text-[#070709] transition-colors" />
+            <span>agarwaltanmay7@gmail.com</span>
+            <ArrowUpRight className="w-4 h-4 text-zinc-400 group-hover:text-[#070709] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+          </motion.a>
+        </div>
+      </footer>
 
       {/* Modals */}
       <SongListsModal
