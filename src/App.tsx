@@ -46,6 +46,7 @@ import { MobileInstallModal } from './components/MobileInstallModal';
 import { AcousticDeckVisualizer } from './components/AcousticDeckVisualizer';
 import { HookWaveformScrubber } from './components/HookWaveformScrubber';
 import { LiveMusicCrateBar } from './components/LiveMusicCrateBar';
+import { TransitionPreviewConnector } from './components/TransitionPreviewConnector';
 import { partySynth, PlaybackSource, prefetchTrackAudio, triggerHaptic } from './utils/audioSynth';
 import {
   ChameleonTheme,
@@ -97,6 +98,9 @@ export default function App() {
   const [transitionDirection, setTransitionDirection] = useState<1 | -1>(1);
   const [transitionCount, setTransitionCount] = useState(0);
   const [lastActionLabel, setLastActionLabel] = useState<string>('HOOK CUE LOCKED');
+  const [showTransitions, setShowTransitions] = useState<boolean>(true);
+  const [auditioningTransitionIdx, setAuditioningTransitionIdx] = useState<number | null>(null);
+  const auditionTimerRef = useRef<number | null>(null);
 
   // Modals & User state
   const [isSongListsOpen, setIsSongListsOpen] = useState(false);
@@ -473,6 +477,80 @@ export default function App() {
       });
       return copy;
     });
+  };
+
+  // Audition the exact overlap transition between Track[outgoingIdx] and Track[outgoingIdx + 1]
+  const handleAuditionTransition = (outgoingIdx: number, overlapSeconds: number) => {
+    if (outgoingIdx < 0 || outgoingIdx >= playlist.length - 1) return;
+    partySynth.unlockMobileAudio();
+
+    if (auditionTimerRef.current !== null) {
+      clearTimeout(auditionTimerRef.current);
+      auditionTimerRef.current = null;
+    }
+
+    const outgoingTrack = playlist[outgoingIdx];
+    const hookDur = Math.max(15, outgoingTrack.hookEndSec - outgoingTrack.hookStartSec);
+    const previewTailSec = Math.max(2.5, Math.min(4.5, overlapSeconds));
+    const seekTarget = Math.max(0, Math.round(hookDur - previewTailSec));
+
+    setAuditioningTransitionIdx(outgoingIdx);
+    setTransitionDirection(1);
+    setTransitionCount((c) => c + 1);
+    setLastActionLabel(
+      `AUDITIONING MIX · ${String(outgoingIdx + 1).padStart(2, '0')} → ${String(outgoingIdx + 2).padStart(2, '0')}`
+    );
+    setCurrentTrackIndex(outgoingIdx);
+    setIsApprovedAndPlaying(true);
+    setIsPlaying(true);
+
+    // Seek to the outgoing hook tail once stream starts, then drop into incoming track
+    window.setTimeout(() => {
+      setHookElapsedSec(seekTarget);
+      partySynth.seekTo(Math.max(0, 29 - previewTailSec));
+    }, 280);
+
+    auditionTimerRef.current = window.setTimeout(() => {
+      triggerHaptic(14);
+      setTransitionDirection(1);
+      setTransitionCount((c) => c + 1);
+      setLastActionLabel(
+        `TRANSITION LOCKED · DROPPED #${String(outgoingIdx + 2).padStart(2, '0')}`
+      );
+      setCurrentTrackIndex(outgoingIdx + 1);
+      setHookElapsedSec(0);
+      setAuditioningTransitionIdx(null);
+      auditionTimerRef.current = null;
+    }, Math.round(previewTailSec * 1000));
+  };
+
+  // Optimize queue order by harmonic BPM proximity so transitions are ultra-smooth
+  const handleOptimizeBpmOrder = () => {
+    if (playlist.length <= 2) return;
+    triggerHaptic(12);
+    const remaining = [...playlist];
+    const startIdx = isApprovedAndPlaying ? currentTrackIndex : 0;
+    const anchor = remaining.splice(startIdx, 1)[0];
+    const ordered: SongTrack[] = [anchor];
+
+    while (remaining.length > 0) {
+      const last = ordered[ordered.length - 1];
+      let bestIdx = 0;
+      let bestDelta = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const d = Math.abs(remaining[i].bpm - last.bpm);
+        if (d < bestDelta) {
+          bestDelta = d;
+          bestIdx = i;
+        }
+      }
+      ordered.push(remaining.splice(bestIdx, 1)[0]);
+    }
+
+    setPlaylist(ordered);
+    setCurrentTrackIndex(0);
+    setTransitionCount((c) => c + 1);
+    setLastActionLabel('BPM HARMONIC FLOW LOCKED');
   };
 
   // Sync iOS Safari & Android Chrome Lock-Screen / Dynamic Island MediaSession
@@ -1400,8 +1478,33 @@ export default function App() {
                 </p>
               </div>
 
-              {/* Interactive Controls: Shuffle, Skip, Restore */}
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {/* Interactive Controls: BPM Flow Sort, Transition Map, Shuffle, Skip, Restore */}
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOptimizeBpmOrder}
+                  className="px-3.5 sm:px-4 py-2.5 rounded-xl border border-[#E5A93C]/40 hover:border-[#E5A93C] bg-[#12141E] text-xs font-semibold uppercase tracking-wider text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Reorder tracks by harmonic BPM proximity for seamless beatmatched transitions"
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                  <span>BPM Flow Sort</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    setShowTransitions((v) => !v);
+                  }}
+                  className={`px-3.5 sm:px-4 py-2.5 rounded-xl border text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                    showTransitions
+                      ? 'border-white/20 bg-white/[0.06] text-[#F5F3EF]'
+                      : 'border-white/10 bg-[#0E1016] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <span>Transitions: {showTransitions ? 'ON' : 'OFF'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleShufflePlaylist}
@@ -1741,10 +1844,11 @@ export default function App() {
             <div className="mt-6 sm:mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
               {playlist.map((track, idx) => {
                 const isCurrent = isApprovedAndPlaying && idx === currentTrackIndex;
+                const nextTrack = idx < playlist.length - 1 ? playlist[idx + 1] : null;
                 return (
-                  <motion.div
-                    layout
-                    key={track.id}
+                  <React.Fragment key={track.id}>
+                    <motion.div
+                      layout
                     draggable
                     onDragStart={() => setDraggedIdx(idx)}
                     onDragOver={(e) => e.preventDefault()}
@@ -1878,6 +1982,20 @@ export default function App() {
                       </button>
                     </div>
                   </motion.div>
+
+                  {/* Visual Inter-Track Transition Preview Connector */}
+                  {showTransitions && nextTrack && (
+                    <TransitionPreviewConnector
+                      outgoingTrack={track}
+                      incomingTrack={nextTrack}
+                      outgoingIndex={idx}
+                      isActiveTransition={isCurrent}
+                      isAuditioningThisTransition={auditioningTransitionIdx === idx}
+                      chameleonTheme={chameleonTheme}
+                      onAuditionTransition={handleAuditionTransition}
+                    />
+                  )}
+                </React.Fragment>
                 );
               })}
             </div>
