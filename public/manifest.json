@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "NOCTURN — Private Room Sound",
+  "short_name": "NOCTURN",
+  "description": "Tell NOCTURN the room and it plays the set: party songs that drop straight into the hook.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070709",
+  "theme_color": "#070709",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

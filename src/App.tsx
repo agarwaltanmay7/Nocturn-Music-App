@@ -1,0 +1,1684 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  X,
+  Shuffle,
+  SkipForward,
+  SkipBack,
+  Play,
+  Pause,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  ArrowRight,
+  ArrowLeft,
+  Radio,
+  Headphones,
+  Sliders,
+  Disc3,
+  Check,
+} from 'lucide-react';
+import {
+  LANGUAGES,
+  NIGHT_PHASES,
+  CROWD_SIZES,
+  LanguageId,
+  NightPhaseId,
+  CrowdSizeId,
+  SongTrack,
+  generatePartySet,
+  SONG_CATALOG,
+} from './data/songs';
+import { EnergyBars } from './components/EnergyBars';
+import { SongListsModal } from './components/SongListsModal';
+import { SignInModal } from './components/SignInModal';
+import { MobileInstallModal } from './components/MobileInstallModal';
+import { AcousticDeckVisualizer } from './components/AcousticDeckVisualizer';
+import { partySynth, PlaybackSource, prefetchTrackAudio, triggerHaptic } from './utils/audioSynth';
+
+type WizardStep = 1 | 2 | 3 | 4 | 'playlist';
+
+const LANGUAGE_SUBTITLES: Record<LanguageId, string> = {
+  hindi: 'Bollywood club anthems, timeless retro hooks & late-night sufi',
+  punjabi: 'High-impact bhangra drops, UK-Punjabi bass & desi hip-hop',
+  english: 'Mainfloor house, throwback pop icons & late-night R&B cuts',
+  tamil_telugu: 'High-tempo kuthu percussion & mass dancefloor hooks',
+  garba_gujarati: 'Festival dhol peaks, raas garba & modern folk fusion',
+};
+
+const NIGHT_PHASE_META: Record<NightPhaseId, { bpmRange: string; cueStyle: string }> = {
+  warming_up: { bpmRange: '100–118 BPM', cueStyle: 'Smooth 50s vocal & groove build' },
+  peak: { bpmRange: '118–136 BPM', cueStyle: 'Instant chorus drop, zero dead air' },
+  winding_down: { bpmRange: '90–110 BPM', cueStyle: 'Extended melodic & acoustic hooks' },
+  only_bangers: { bpmRange: '122–148 BPM', cueStyle: 'Strict peak-energy hook cuts only' },
+};
+
+export default function App() {
+  // Wizard state
+  const [step, setStep] = useState<WizardStep>(1);
+  const [selectedLanguages, setSelectedLanguages] = useState<LanguageId[]>(['hindi', 'punjabi']);
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
+  const [nightPhase, setNightPhase] = useState<NightPhaseId>('peak');
+  const [crowdSize, setCrowdSize] = useState<CrowdSizeId>('10-20');
+
+  // Playlist & Player state
+  const [playlist, setPlaylist] = useState<SongTrack[]>(() => {
+    return generatePartySet(['hindi', 'punjabi'], [], 'peak', '10-20').tracks;
+  });
+  const [skippedTracks, setSkippedTracks] = useState<SongTrack[]>([]);
+  const [poolStats, setPoolStats] = useState({ totalPoolSongs: 292, totalPoolMinutes: 336 });
+  const [isApprovedAndPlaying, setIsApprovedAndPlaying] = useState(false);
+  const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [audioMode, setAudioMode] = useState<PlaybackSource>('stream');
+  const [resolvedSource, setResolvedSource] = useState<PlaybackSource>('stream');
+  const [currentArtworkUrl, setCurrentArtworkUrl] = useState<string | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
+  const [hookElapsedSec, setHookElapsedSec] = useState(0);
+  const [transitionDirection, setTransitionDirection] = useState<1 | -1>(1);
+  const [transitionCount, setTransitionCount] = useState(0);
+  const [lastActionLabel, setLastActionLabel] = useState<string>('HOOK CUE LOCKED');
+
+  // Modals & User state
+  const [isSongListsOpen, setIsSongListsOpen] = useState(false);
+  const [isSignInOpen, setIsSignInOpen] = useState(false);
+  const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('nocturn_host_email');
+    } catch {
+      return null;
+    }
+  });
+
+  // Drag-and-drop & Mobile Swipe Gesture state
+  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+
+  const builderSectionRef = useRef<HTMLDivElement>(null);
+
+  const currentTrack: SongTrack | undefined = playlist[currentTrackIndex];
+
+  // Build playlist and transition to 'playlist' step
+  const buildAndOpenSet = (
+    langs = selectedLanguages,
+    genres = selectedGenres,
+    phase = nightPhase,
+    crowd = crowdSize
+  ) => {
+    const effectiveLangs: LanguageId[] = langs.length > 0 ? langs : ['hindi', 'punjabi'];
+    const result = generatePartySet(effectiveLangs, genres, phase, crowd);
+    setPlaylist(result.tracks);
+    setSkippedTracks([]);
+    setPoolStats({
+      totalPoolSongs: result.totalPoolSongs,
+      totalPoolMinutes: result.totalPoolMinutes,
+    });
+    setCurrentTrackIndex(0);
+    setIsApprovedAndPlaying(false);
+    setIsPlaying(false);
+    partySynth.stop();
+    setStep('playlist');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Pure-Audio Engine synchronization (zero video overhead)
+  useEffect(() => {
+    partySynth.setMuted(isMuted);
+  }, [isMuted]);
+
+  // Pre-fetch current and next 2 tracks in Apple Music so skipping is instantaneous
+  useEffect(() => {
+    if (playlist.length === 0) return;
+    const indicesToPrefetch = [
+      currentTrackIndex,
+      (currentTrackIndex + 1) % playlist.length,
+      (currentTrackIndex + 2) % playlist.length,
+    ];
+    indicesToPrefetch.forEach((idx) => {
+      const trk = playlist[idx];
+      if (trk) {
+        prefetchTrackAudio(trk.title, trk.artists);
+      }
+    });
+  }, [playlist, currentTrackIndex]);
+
+  useEffect(() => {
+    if (!isPlaying || !currentTrack) {
+      partySynth.stop();
+      return;
+    }
+
+    partySynth.playStreamOrSynth({
+      title: currentTrack.title,
+      artists: currentTrack.artists,
+      bpm: currentTrack.bpm,
+      energy: currentTrack.energy,
+      genre: currentTrack.genre,
+      preferredMode: audioMode,
+      onSourceResolved: (src, artwork) => {
+        setResolvedSource(src);
+        setCurrentArtworkUrl(artwork);
+      },
+      onProgress: (currentSec) => {
+        setHookElapsedSec(Math.floor(currentSec));
+      },
+      onStreamEnded: () => {
+        setTransitionDirection(1);
+        setTransitionCount((c) => c + 1);
+        setLastActionLabel('AUTO-DROPPED NEXT HOOK');
+        setCurrentTrackIndex((currIdx) =>
+          playlist.length > 0 ? (currIdx + 1) % playlist.length : 0
+        );
+      },
+    });
+
+    return () => {
+      partySynth.stop();
+    };
+  }, [isPlaying, currentTrack, audioMode, playlist.length]);
+
+  // Hook duration timer that automatically drops into the next track's hook
+  useEffect(() => {
+    if (!isPlaying || !currentTrack) return;
+
+    const hookDuration = Math.max(15, currentTrack.hookEndSec - currentTrack.hookStartSec);
+
+    const timer = window.setInterval(() => {
+      setHookElapsedSec((prev) => {
+        if (prev + 1 >= hookDuration) {
+          setCurrentTrackIndex((currIdx) =>
+            playlist.length > 0 ? (currIdx + 1) % playlist.length : 0
+          );
+          return 0;
+        }
+        return prev + 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [isPlaying, currentTrack, playlist.length]);
+
+  useEffect(() => {
+    setHookElapsedSec(0);
+  }, [currentTrackIndex, currentTrack?.id]);
+
+  // Toggle language selection in Step 1
+  const toggleLanguage = (langId: LanguageId) => {
+    setSelectedLanguages((prev) =>
+      prev.includes(langId) ? prev.filter((id) => id !== langId) : [...prev, langId]
+    );
+  };
+
+  // Toggle genre selection in Step 2
+  const toggleGenre = (genreId: string) => {
+    setSelectedGenres((prev) =>
+      prev.includes(genreId) ? prev.filter((id) => id !== genreId) : [...prev, genreId]
+    );
+  };
+
+  // Reset wizard to step 1
+  const resetWizard = () => {
+    setIsPlaying(false);
+    setIsApprovedAndPlaying(false);
+    partySynth.stop();
+    setStep(1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Remove / skip a track from Tonight's Set
+  const handleRemoveTrack = (trackId: string, idx: number, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const removed = playlist.find((t) => t.id === trackId);
+    if (!removed) return;
+
+    const remaining = playlist.filter((t) => t.id !== trackId);
+
+    const usedIds = new Set([
+      ...remaining.map((t) => t.id),
+      ...skippedTracks.map((t) => t.id),
+      removed.id,
+    ]);
+    const replacement = SONG_CATALOG.find(
+      (t) =>
+        !usedIds.has(t.id) &&
+        (selectedLanguages.length === 0 || selectedLanguages.includes(t.language))
+    );
+
+    const updatedList = replacement ? [...remaining, replacement] : remaining;
+    setPlaylist(updatedList);
+    setSkippedTracks((prev) => [removed, ...prev]);
+    setPoolStats((prev) => ({
+      totalPoolSongs: Math.max(updatedList.length, prev.totalPoolSongs - 1),
+      totalPoolMinutes: Math.max(
+        Math.round(updatedList.length * 1.1),
+        prev.totalPoolMinutes - 1
+      ),
+    }));
+
+    if (idx < currentTrackIndex) {
+      setCurrentTrackIndex((c) => Math.max(0, c - 1));
+    } else if (idx === currentTrackIndex && currentTrackIndex >= updatedList.length) {
+      setCurrentTrackIndex(0);
+    }
+  };
+
+  // Restore last skipped track
+  const handleRestoreSkipped = () => {
+    if (skippedTracks.length === 0) return;
+    const [lastSkipped, ...rest] = skippedTracks;
+    setSkippedTracks(rest);
+    setPlaylist((prev) => [lastSkipped, ...prev]);
+    setPoolStats((prev) => ({
+      totalPoolSongs: prev.totalPoolSongs + 1,
+      totalPoolMinutes: prev.totalPoolMinutes + 1,
+    }));
+  };
+
+  // Shuffle playlist order
+  const handleShufflePlaylist = () => {
+    if (playlist.length <= 1) return;
+    const copy = [...playlist];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    setTransitionDirection(1);
+    setTransitionCount((c) => c + 1);
+    setLastActionLabel('QUEUE SHUFFLED · NEW HOOK');
+    setPlaylist(copy);
+    setCurrentTrackIndex(0);
+    setHookElapsedSec(0);
+  };
+
+  // Move track up/down in queue
+  const moveTrack = (idx: number, direction: -1 | 1, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= playlist.length) return;
+    const copy = [...playlist];
+    [copy[idx], copy[targetIdx]] = [copy[targetIdx], copy[idx]];
+    setPlaylist(copy);
+    if (currentTrackIndex === idx) setCurrentTrackIndex(targetIdx);
+    else if (currentTrackIndex === targetIdx) setCurrentTrackIndex(idx);
+  };
+
+  // Toggle Play / Pause with kinetic & haptic feedback
+  const handleTogglePlayPause = () => {
+    triggerHaptic(12);
+    partySynth.unlockMobileAudio();
+    setIsPlaying((prev) => {
+      const next = !prev;
+      setTransitionCount((c) => c + 1);
+      setLastActionLabel(next ? 'HOOK IGNITED · PLAYING' : 'TONEARM LIFTED · PAUSED');
+      return next;
+    });
+  };
+
+  // Skip to next or previous track
+  const handleSkipNext = () => {
+    if (playlist.length === 0) return;
+    triggerHaptic(10);
+    partySynth.unlockMobileAudio();
+    setTransitionDirection(1);
+    setTransitionCount((c) => c + 1);
+    setLastActionLabel('NEXT HOOK DROPPED');
+    setCurrentTrackIndex((prev) => (prev + 1) % playlist.length);
+    setHookElapsedSec(0);
+    if (!isPlaying) {
+      setIsApprovedAndPlaying(true);
+      setIsPlaying(true);
+    }
+  };
+
+  const handleSkipPrev = () => {
+    if (playlist.length === 0) return;
+    triggerHaptic(10);
+    partySynth.unlockMobileAudio();
+    setTransitionDirection(-1);
+    setTransitionCount((c) => c + 1);
+    setLastActionLabel('PREVIOUS HOOK REWOUND');
+    setCurrentTrackIndex((prev) => (prev - 1 + playlist.length) % playlist.length);
+    setHookElapsedSec(0);
+    if (!isPlaying) {
+      setIsApprovedAndPlaying(true);
+      setIsPlaying(true);
+    }
+  };
+
+  const handleApproveAndPlay = () => {
+    triggerHaptic(15);
+    partySynth.unlockMobileAudio();
+    setTransitionDirection(1);
+    setTransitionCount((c) => c + 1);
+    setLastActionLabel('SET APPROVED · DROPPING HOOK');
+    setIsApprovedAndPlaying(true);
+    setIsPlaying(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Sync iOS Safari & Android Chrome Lock-Screen / Dynamic Island MediaSession
+  useEffect(() => {
+    if (!currentTrack) return;
+    partySynth.updateMediaSession({
+      title: currentTrack.title,
+      artists: currentTrack.artists,
+      artworkUrl: currentArtworkUrl,
+      isPlaying,
+      onPlay: () => {
+        setIsApprovedAndPlaying(true);
+        setIsPlaying(true);
+        setTransitionCount((c) => c + 1);
+        setLastActionLabel('LOCK SCREEN · PLAY');
+      },
+      onPause: () => {
+        setIsPlaying(false);
+        setTransitionCount((c) => c + 1);
+        setLastActionLabel('LOCK SCREEN · PAUSED');
+      },
+      onNext: handleSkipNext,
+      onPrev: handleSkipPrev,
+    });
+  }, [currentTrack, currentArtworkUrl, isPlaying]);
+
+  // Horizontal touch swipe handler for iPhone & Android one-handed track skipping
+  const handleDeckTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleDeckTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+    const deltaX = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+
+    if (deltaX < -50) {
+      handleSkipNext();
+    } else if (deltaX > 50) {
+      handleSkipPrev();
+    }
+  };
+
+  const formatSeconds = (sec: number) => {
+    const mins = Math.floor(sec / 60);
+    const rem = Math.floor(sec % 60);
+    return `${mins}:${rem < 10 ? '0' : ''}${rem}`;
+  };
+
+  const step2LanguageConfigs = useMemo(() => {
+    const activeIds: LanguageId[] =
+      selectedLanguages.length > 0 ? selectedLanguages : ['hindi'];
+    return LANGUAGES.filter((l) => activeIds.includes(l.id));
+  }, [selectedLanguages]);
+
+  const activePhaseLabel =
+    NIGHT_PHASES.find((p) => p.id === nightPhase)?.label || 'PEAK';
+  const activeCrowdLabel =
+    CROWD_SIZES.find((c) => c.id === crowdSize)?.label || '10-20';
+
+  return (
+    <div className="min-h-screen bg-[#070709] text-[#F5F3EF] flex flex-col relative selection:bg-[#E5A93C] selection:text-[#070709]">
+      {/* Subtle Ambient Warm Champagne Lighting */}
+      <div
+        className="pointer-events-none fixed inset-x-0 top-0 h-[420px] opacity-30"
+        style={{
+          background:
+            'radial-gradient(60% 50% at 50% 0%, rgba(229, 169, 60, 0.16) 0%, rgba(7, 7, 9, 0) 100%)',
+        }}
+        aria-hidden="true"
+      />
+
+      {/* =====================================================================
+          STRICT 3-ZONE TOP BAR CONTRACT
+      ===================================================================== */}
+      <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#070709]/85 border-b border-white/[0.07]">
+        <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between gap-8">
+          {/* Zone 1: Single text element wordmark */}
+          <button
+            type="button"
+            onClick={resetWizard}
+            className="font-display text-xl font-extrabold tracking-tight text-[#F5F3EF] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            NOCTURN
+          </button>
+
+          {/* Zone 2: 4 concise single-line navigation links */}
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-400">
+            <button
+              type="button"
+              onClick={() => {
+                setStep(1);
+                builderSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className={`hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                step !== 'playlist' ? 'text-[#F5F3EF]' : ''
+              }`}
+            >
+              Room Curator
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Sonic Styles
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsSongListsOpen(true)}
+              className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Master Vault
+            </button>
+            <button
+              type="button"
+              onClick={() => buildAndOpenSet()}
+              className={`hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                step === 'playlist' ? 'text-[#E5A93C]' : ''
+              }`}
+            >
+              Tonight&apos;s Set
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMobileModalOpen(true)}
+              className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              iOS &amp; Android
+            </button>
+          </nav>
+
+          {/* Zone 3: 1 primary action */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsSignInOpen(true)}
+              className="min-h-[40px] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#070709] bg-[#E5A93C] rounded-lg hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {userEmail ? userEmail.split('@')[0] : 'Host Pass'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Quick-Access Bar (visible on < md screens for one-handed thumb navigation) */}
+      <div className="md:hidden sticky top-16 z-30 bg-[#070709]/95 backdrop-blur-md border-b border-white/[0.06] px-4 py-2 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-3 text-[11px] font-mono-tabular uppercase tracking-wider text-zinc-400 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              if (step !== 1) setStep(1);
+              setTimeout(() => {
+                builderSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+              }, 80);
+            }}
+            className={`min-h-[36px] px-2 transition-colors cursor-pointer ${
+              step !== 'playlist' ? 'text-[#E5A93C] font-semibold' : 'text-zinc-400'
+            }`}
+          >
+            Curator
+          </button>
+          <span className="text-zinc-700" aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              setIsSongListsOpen(true);
+            }}
+            className="min-h-[36px] px-2 text-zinc-400 hover:text-[#F5F3EF] transition-colors cursor-pointer"
+          >
+            Song Vault
+          </button>
+          {playlist.length > 0 && (
+            <>
+              <span className="text-zinc-700" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(10);
+                  setStep('playlist');
+                }}
+                className={`min-h-[36px] px-2 transition-colors cursor-pointer ${
+                  step === 'playlist' ? 'text-[#E5A93C] font-semibold' : 'text-[#F5F3EF]'
+                }`}
+              >
+                Tonight&apos;s Set ({playlist.length})
+              </button>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(10);
+            setIsMobileModalOpen(true);
+          }}
+          className="min-h-[36px] px-2.5 py-1 rounded-lg bg-[#141720] border border-white/[0.08] text-[10px] font-mono-tabular uppercase tracking-wider text-[#E5A93C] shrink-0 cursor-pointer"
+        >
+          iOS & Android
+        </button>
+      </div>
+
+      {/* =====================================================================
+          MAIN WORKSPACE
+      ===================================================================== */}
+      <main className="flex-1 relative z-10">
+        {/* -------------------------------------------------------------------
+            STEP 1: LUXURY HERO + STEP 01 LANGUAGE SELECTOR
+        ------------------------------------------------------------------- */}
+        {step === 1 && (
+          <div>
+            {/* Editorial & Hardware Hero Section */}
+            <section className="max-w-[1280px] mx-auto px-6 sm:px-10 pt-8 sm:pt-10 pb-12 sm:pb-14 border-b border-white/[0.07]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+                {/* Left Column: Brand Proposition */}
+                <div className="lg:col-span-7 flex flex-col justify-between">
+                  <div>
+                    <div className="text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
+                      PRIVATE ROOM SOUND · HOOK-TIMED CURATION
+                    </div>
+
+                    <h1
+                      className="font-display font-extrabold text-[#F5F3EF] tracking-tight leading-[1.03] mt-4"
+                      style={{ fontSize: 'clamp(2.35rem, 4.5vw, 4.25rem)', textWrap: 'balance' }}
+                    >
+                      The aux, elevated to a{' '}
+                      <span className="font-editorial font-normal text-[#E5A93C]">
+                        private listening club.
+                      </span>
+                    </h1>
+
+                    <p className="text-zinc-400 text-base sm:text-lg leading-relaxed mt-5 max-w-2xl">
+                      Tell NOCTURN the room—languages, genres, hour of the night, and headcount.
+                      It builds a seamless party set where every track drops straight into its peak
+                      hook and cuts before the energy dips.
+                    </p>
+                  </div>
+
+                  <div className="mt-8 pt-6 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:text-sm text-zinc-400 font-mono-tabular">
+                      <span className="text-[#F5F3EF] font-medium">1,396 Master Cuts</span>
+                      <span aria-hidden="true">·</span>
+                      <span>5 Languages</span>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsSongListsOpen(true)}
+                        className="text-[#E5A93C] underline underline-offset-4 hover:text-amber-300 transition-colors cursor-pointer"
+                      >
+                        Inspect Song Vault
+                      </button>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsMobileModalOpen(true)}
+                        className="text-zinc-300 underline underline-offset-4 hover:text-[#E5A93C] transition-colors cursor-pointer"
+                      >
+                        iPhone & Android Setup
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(12);
+                        builderSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="w-full sm:w-auto justify-center min-h-[48px] px-6 py-3 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <span>Configure Room</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Right Column: Tactile Hardware Hook-Window Preview Deck */}
+                <div className="lg:col-span-5">
+                  <div className="h-full rounded-2xl bg-[#0E1016] border border-white/[0.08] p-6 sm:p-7 flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-xs font-mono-tabular text-zinc-400">
+                      <span>HOOK ENGINE ARCHITECTURE</span>
+                      <span className="text-[#E5A93C]">AUTO-CUE ENABLED</span>
+                    </div>
+
+                    <div className="my-6 p-5 rounded-xl bg-[#070709] border border-white/[0.06]">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <div className="text-xs font-mono-tabular text-zinc-500">
+                            SAMPLE HOOK WINDOW · 118 BPM
+                          </div>
+                          <div className="font-display text-xl font-bold text-[#F5F3EF] mt-0.5">
+                            Lutt Putt Gaya
+                          </div>
+                          <div className="text-xs text-zinc-400">
+                            Arijit Singh, Swanand Kirkire &amp; IP Singh
+                          </div>
+                        </div>
+                        <EnergyBars energy={7} />
+                      </div>
+
+                      {/* Visual Hook Slice Diagram */}
+                      <div className="mt-5">
+                        <div className="flex items-center justify-between text-[11px] font-mono-tabular text-zinc-500 mb-1.5">
+                          <span>0:00 Intro skipped</span>
+                          <span className="text-[#E5A93C] font-semibold">
+                            2:27 — 2:59 Peak Hook Active
+                          </span>
+                          <span>3:42 Outro cut</span>
+                        </div>
+                        <div className="h-2.5 w-full rounded-full bg-white/[0.05] relative overflow-hidden flex">
+                          <div className="w-[58%] h-full bg-transparent" />
+                          <div className="w-[24%] h-full bg-[#E5A93C] rounded-full shadow-[0_0_12px_rgba(229,169,60,0.7)]" />
+                          <div className="flex-1 h-full bg-transparent" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-zinc-400">
+                      <span>Festival &amp; House Party Ready</span>
+                      <button
+                        type="button"
+                        onClick={() => buildAndOpenSet()}
+                        className="text-[#F5F3EF] hover:text-[#E5A93C] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <span>Jump to Default Set</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* STEP 01 / 04: LANGUAGE CURATION */}
+            <section
+              ref={builderSectionRef}
+              className="max-w-[1280px] mx-auto px-6 sm:px-10 py-14 pb-28"
+            >
+              {/* Step Progress Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+                <div className="flex items-center gap-3 text-xs font-mono-tabular">
+                  <span className="text-[#E5A93C] font-semibold">01 / 04 · LANGUAGES</span>
+                  <span className="text-zinc-600">·</span>
+                  <span className="text-zinc-500">02. SONIC STYLE</span>
+                  <span className="text-zinc-600">·</span>
+                  <span className="text-zinc-500">03. NIGHT PHASE</span>
+                  <span className="text-zinc-600">·</span>
+                  <span className="text-zinc-500">04. ROOM SIZE</span>
+                </div>
+                <span className="text-xs font-mono-tabular text-zinc-400">
+                  {selectedLanguages.length} selected
+                </span>
+              </div>
+
+              <div className="mt-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                <div>
+                  <h2
+                    className="font-display font-bold text-[#F5F3EF] tracking-tight"
+                    style={{ fontSize: 'clamp(2rem, 3.5vw, 3rem)' }}
+                  >
+                    01. What languages is the room feeling?
+                  </h2>
+                  <p className="text-zinc-400 text-base mt-2">
+                    Pick every language the crowd wants to hear tonight. You can blend multiple catalogs.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedLanguages.length === 0) {
+                      setSelectedLanguages(['hindi']);
+                    }
+                    setStep(2);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 self-start md:self-auto shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
+                >
+                  <span>Next: Sonic Styles</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Language Cards Grid */}
+              <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {LANGUAGES.map((lang, index) => {
+                  const isSelected = selectedLanguages.includes(lang.id);
+                  return (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      onClick={() => toggleLanguage(lang.id)}
+                      className={`group text-left rounded-2xl p-6 sm:p-7 border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[180px] ${
+                        isSelected
+                          ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
+                          : 'border-white/[0.08] bg-[#0C0D12] hover:border-white/25'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="font-mono-tabular text-xs text-zinc-500">
+                            0{index + 1} · {lang.readyCount} TRACKS READY
+                          </span>
+                          <span
+                            className={`w-6 h-6 rounded-full border flex items-center justify-center transition-colors ${
+                              isSelected
+                                ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709]'
+                                : 'border-white/15 text-transparent group-hover:border-white/30'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                          </span>
+                        </div>
+
+                        <div className="font-display text-2xl sm:text-3xl font-bold text-[#F5F3EF] mt-3 tracking-tight">
+                          {lang.label}
+                        </div>
+                        <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
+                          {LANGUAGE_SUBTITLES[lang.id]}
+                        </p>
+                      </div>
+
+                      <div className="mt-5 pt-4 border-t border-white/[0.05] flex items-center justify-between text-xs text-zinc-400">
+                        <span>{lang.genres.length} style sub-curations</span>
+                        <span className={isSelected ? 'text-[#E5A93C] font-medium' : 'text-zinc-500'}>
+                          {isSelected ? 'Included in Set' : 'Click to add'}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* -------------------------------------------------------------------
+            STEP 2: WHAT KIND? (SONIC STYLES / GENRES)
+        ------------------------------------------------------------------- */}
+        {step === 2 && (
+          <section className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28">
+            {/* Step Progress Header */}
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back to Languages</span>
+              </button>
+
+              <div className="flex items-center gap-4">
+                <span className="text-xs font-mono-tabular text-[#E5A93C]">
+                  STEP 02 / 04 · SONIC STYLES
+                </span>
+                <button
+                  type="button"
+                  onClick={resetWizard}
+                  aria-label="Reset wizard"
+                  className="w-9 h-9 rounded-full border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Heading */}
+            <div className="mt-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div>
+                <h1
+                  className="font-display font-bold text-[#F5F3EF] tracking-tight"
+                  style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
+                >
+                  02. What kind of music?
+                </h1>
+                <p className="text-zinc-400 text-base sm:text-lg mt-2">
+                  Optional. Pick specific styles like Dance, Retro, Romantic, Sufi, or Desi Hip-Hop—or skip a language to take anything in it.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStep(3);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 self-start md:self-auto shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
+              >
+                <span>Next: Night Phase</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Genre Cards Grouped by Selected Language */}
+            <div className="mt-10 space-y-10">
+              {step2LanguageConfigs.map((langConfig) => (
+                <div key={langConfig.id} className="pt-6 border-t border-white/[0.06] first:border-t-0 first:pt-0">
+                  <div className="flex items-center justify-between mb-4">
+                    <h2 className="font-display text-lg font-bold uppercase tracking-wider text-[#E5A93C]">
+                      {langConfig.label}
+                    </h2>
+                    <span className="text-xs font-mono-tabular text-zinc-500">
+                      {langConfig.readyCount} total tracks in language
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                    {langConfig.genres.map((genre) => {
+                      const isSelected = selectedGenres.includes(genre.id);
+                      return (
+                        <button
+                          key={genre.id}
+                          type="button"
+                          onClick={() => toggleGenre(genre.id)}
+                          className={`text-left rounded-2xl p-6 border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[138px] ${
+                            isSelected
+                              ? 'border-[#E5A93C] bg-[#14151E] shadow-[0_10px_30px_rgba(229,169,60,0.1)]'
+                              : 'border-white/[0.08] bg-[#0C0D12] hover:border-white/25'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-display text-xl font-bold text-[#F5F3EF] tracking-tight">
+                              {genre.label}
+                            </span>
+                            <span
+                              className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                                isSelected
+                                  ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709]'
+                                  : 'border-white/15 text-transparent'
+                              }`}
+                            >
+                              <Check className="w-3 h-3 stroke-[2.5]" />
+                            </span>
+                          </div>
+
+                          <div className="mt-6 flex items-center justify-between text-xs font-mono-tabular text-zinc-400">
+                            <span>{genre.readyCount} ready</span>
+                            {isSelected && <span className="text-[#E5A93C]">Active</span>}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* -------------------------------------------------------------------
+            STEP 3: WHERE IN THE NIGHT ARE WE?
+        ------------------------------------------------------------------- */}
+        {step === 3 && (
+          <section className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back to Sonic Styles</span>
+              </button>
+
+              <div className="flex items-center gap-4">
+                <span className="text-xs font-mono-tabular text-[#E5A93C]">
+                  STEP 03 / 04 · NIGHT PHASE
+                </span>
+                <button
+                  type="button"
+                  onClick={resetWizard}
+                  aria-label="Reset wizard"
+                  className="w-9 h-9 rounded-full border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-8">
+              <h1
+                className="font-display font-bold text-[#F5F3EF] tracking-tight"
+                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
+              >
+                03. Where in the night are we?
+              </h1>
+              <p className="text-zinc-400 text-base sm:text-lg mt-2">
+                Select the current phase of the party to calibrate BPM pacing and hook density.
+              </p>
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-5">
+              {NIGHT_PHASES.map((phase, idx) => {
+                const isSelected = nightPhase === phase.id;
+                const meta = NIGHT_PHASE_META[phase.id];
+                return (
+                  <button
+                    key={phase.id}
+                    type="button"
+                    onClick={() => {
+                      setNightPhase(phase.id);
+                      setStep(4);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className={`group text-left rounded-2xl p-7 sm:p-8 border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[210px] ${
+                      isSelected
+                        ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
+                        : 'border-white/[0.08] bg-[#0C0D12] hover:border-[#E5A93C]/60'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="font-mono-tabular text-xs text-zinc-500">
+                          PHASE 0{idx + 1} · {meta.bpmRange}
+                        </span>
+                        <EnergyBars energy={phase.maxEnergy} />
+                      </div>
+
+                      <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F3EF] mt-4 tracking-tight">
+                        {phase.label}
+                      </h2>
+                      <p className="text-zinc-400 text-base mt-2">
+                        {phase.description}
+                      </p>
+                    </div>
+
+                    <div className="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-400">
+                      <span>{meta.cueStyle}</span>
+                      <span className="text-[#E5A93C] font-medium inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                        Select Phase <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* -------------------------------------------------------------------
+            STEP 4: HOW MANY PEOPLE?
+        ------------------------------------------------------------------- */}
+        {step === 4 && (
+          <section className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+              <button
+                type="button"
+                onClick={() => setStep(3)}
+                className="text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back to Night Phase</span>
+              </button>
+
+              <div className="flex items-center gap-4">
+                <span className="text-xs font-mono-tabular text-[#E5A93C]">
+                  STEP 04 / 04 · ROOM CAPACITY
+                </span>
+                <button
+                  type="button"
+                  onClick={resetWizard}
+                  aria-label="Reset wizard"
+                  className="w-9 h-9 rounded-full border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-8">
+              <h1
+                className="font-display font-bold text-[#F5F3EF] tracking-tight"
+                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
+              >
+                04. How many people are in the party?
+              </h1>
+              <p className="text-zinc-400 text-base sm:text-lg mt-2">
+                Final step. We tune vocal presence and hook cut length to match your crowd density.
+              </p>
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
+              {CROWD_SIZES.map((crowd, idx) => {
+                const isSelected = crowdSize === crowd.id;
+                return (
+                  <button
+                    key={crowd.id}
+                    type="button"
+                    onClick={() => {
+                      setCrowdSize(crowd.id);
+                      buildAndOpenSet(selectedLanguages, selectedGenres, nightPhase, crowd.id);
+                    }}
+                    className={`group text-left rounded-2xl p-8 border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[220px] ${
+                      isSelected
+                        ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
+                        : 'border-white/[0.08] bg-[#0C0D12] hover:border-[#E5A93C]'
+                    }`}
+                  >
+                    <div>
+                      <span className="font-mono-tabular text-xs text-zinc-500">
+                        ROOM SCALE 0{idx + 1}
+                      </span>
+                      <div className="font-display text-4xl sm:text-5xl font-extrabold text-[#F5F3EF] mt-3 tabular-nums">
+                        {crowd.label}
+                      </div>
+                      <p className="text-zinc-400 text-base mt-3">
+                        {crowd.description}
+                      </p>
+                    </div>
+
+                    <div className="mt-8 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-[#E5A93C] font-medium">
+                      <span>Generate Tonight&apos;s Set</span>
+                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* -------------------------------------------------------------------
+            STEP 5: TONIGHT'S SET — PLAYLIST APPROVAL, SHUFFLE, SKIP & LIVE HOOK DECK
+        ------------------------------------------------------------------- */}
+        {step === 'playlist' && (
+          <section className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-36">
+            {/* Top Sub-bar */}
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Sliders className="w-3.5 h-3.5 text-[#E5A93C]" />
+                <span>← Change Room Answers</span>
+              </button>
+
+              <div className="flex items-center gap-3 text-xs font-mono-tabular text-zinc-400">
+                <span>{selectedLanguages.map((l) => l.toUpperCase()).join(' / ')}</span>
+                <span>·</span>
+                <span className="text-[#E5A93C]">{activePhaseLabel}</span>
+                <span>·</span>
+                <span>{activeCrowdLabel} GUESTS</span>
+              </div>
+            </div>
+
+            {/* Set Header & Action Toolbar */}
+            <div className="mt-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div>
+                <p className="text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
+                  CURATED HOOK SEQUENCE · READY FOR APPROVAL
+                </p>
+                <h1
+                  className="font-display font-extrabold text-[#F5F3EF] tracking-tight mt-1"
+                  style={{ fontSize: 'clamp(2.25rem, 4.5vw, 3.75rem)' }}
+                >
+                  Tonight&apos;s Set
+                </h1>
+                <p className="text-zinc-400 text-sm sm:text-base mt-2 font-mono-tabular">
+                  {poolStats.totalPoolSongs} songs · about {poolStats.totalPoolMinutes} minutes with the hook cuts · Zero-intro transitions
+                </p>
+              </div>
+
+              {/* Interactive Controls: Shuffle, Skip, Restore */}
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleShufflePlaylist}
+                  className="px-4 py-2.5 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Shuffle className="w-4 h-4" />
+                  <span>Shuffle Set</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSkipNext}
+                  className="px-4 py-2.5 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <SkipForward className="w-4 h-4" />
+                  <span>Skip Track</span>
+                </button>
+
+                {skippedTracks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRestoreSkipped}
+                    className="px-4 py-2.5 rounded-xl border border-white/10 hover:border-white/30 bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-zinc-400 hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Undo Skip ({skippedTracks.length})</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Interactive Night Phase Quick-Switch Bar */}
+            <div className="mt-6 flex items-center gap-1.5 p-1.5 bg-[#0D0E13] border border-white/[0.06] rounded-xl w-fit max-w-full overflow-x-auto">
+              {NIGHT_PHASES.map((phase) => (
+                <button
+                  key={phase.id}
+                  type="button"
+                  onClick={() => {
+                    setNightPhase(phase.id);
+                    const updated = generatePartySet(
+                      selectedLanguages,
+                      selectedGenres,
+                      phase.id,
+                      crowdSize
+                    );
+                    setPlaylist(updated.tracks);
+                    setPoolStats({
+                      totalPoolSongs: updated.totalPoolSongs,
+                      totalPoolMinutes: updated.totalPoolMinutes,
+                    });
+                    setCurrentTrackIndex(0);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    nightPhase === phase.id
+                      ? 'bg-[#E5A93C] text-[#070709] font-semibold'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {phase.label}
+                </button>
+              ))}
+            </div>
+
+            {/* LIVE MASTER HOOK CONSOLE (Supports Swipe Left/Right on iPhone & Android) */}
+            {isApprovedAndPlaying && currentTrack && (
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                onTouchStart={handleDeckTouchStart}
+                onTouchEnd={handleDeckTouchEnd}
+                className="mt-8 rounded-2xl border border-[#E5A93C]/40 bg-[#0E1016] p-5 sm:p-7 shadow-[0_20px_70px_rgba(0,0,0,0.75)] relative overflow-hidden"
+              >
+                {/* Kinetic Sonic Ripple across Master Console on Play/Pause or Track Change */}
+                <AnimatePresence mode="popLayout">
+                  <motion.div
+                    key={`console-wave-${transitionCount}`}
+                    initial={{ opacity: 0.45, scale: 0.85 }}
+                    animate={{ opacity: 0, scale: 1.5 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'radial-gradient(55% 80% at 25% 50%, rgba(229, 169, 60, 0.25) 0%, rgba(14, 16, 22, 0) 100%)',
+                    }}
+                  />
+                </AnimatePresence>
+
+                <div className="flex flex-col lg:flex-row gap-6 items-stretch lg:items-center justify-between relative z-10">
+                  {/* Left: Active Track Telemetry & Controls */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-tabular uppercase tracking-wider text-[#E5A93C]">
+                      <Disc3 className={`w-4 h-4 ${isPlaying ? 'animate-spin' : ''}`} />
+                      <AnimatePresence mode="wait">
+                        <motion.span
+                          key={`action-${transitionCount}`}
+                          initial={{ opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 6 }}
+                          transition={{ duration: 0.16 }}
+                        >
+                          {lastActionLabel}
+                        </motion.span>
+                      </AnimatePresence>
+                      <span>·</span>
+                      <span>
+                        TRACK {String(currentTrackIndex + 1).padStart(2, '0')} OF{' '}
+                        {String(playlist.length).padStart(2, '0')}
+                      </span>
+                      <span>·</span>
+                      <span>{currentTrack.bpm} BPM</span>
+                    </div>
+
+                    {/* Directional Animated Track Title & Artist on Track Change */}
+                    <div className="overflow-hidden mt-2">
+                      <AnimatePresence mode="wait" custom={transitionDirection}>
+                        <motion.div
+                          key={currentTrack.id}
+                          initial={{
+                            opacity: 0,
+                            x: transitionDirection * 42,
+                            scale: 0.97,
+                          }}
+                          animate={{
+                            opacity: 1,
+                            x: 0,
+                            scale: 1,
+                          }}
+                          exit={{
+                            opacity: 0,
+                            x: transitionDirection * -42,
+                            scale: 0.97,
+                          }}
+                          transition={{
+                            duration: 0.24,
+                            ease: [0.16, 1, 0.3, 1],
+                          }}
+                        >
+                          <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#F5F3EF] tracking-tight truncate">
+                            {currentTrack.title}
+                          </h2>
+                          <p className="text-zinc-400 text-sm sm:text-base truncate mt-0.5">
+                            {currentTrack.artists}
+                          </p>
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
+
+                    {/* Hook Timeline Progress Bar */}
+                    <div className="mt-5">
+                      <div className="flex items-center justify-between text-xs font-mono-tabular text-zinc-400 mb-2">
+                        <span>
+                          HOOK IN {currentTrack.hookStart} (+{hookElapsedSec}s elapsed)
+                        </span>
+                        <span className="text-[#E5A93C]">
+                          NEXT TRACK DROP AT {currentTrack.hookEnd}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-black rounded-full overflow-hidden border border-white/[0.06]">
+                        <div
+                          className="h-full bg-[#E5A93C] transition-all duration-300"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              (hookElapsedSec /
+                                Math.max(
+                                  15,
+                                  currentTrack.hookEndSec - currentTrack.hookStartSec
+                                )) *
+                                100
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Deck Transport Buttons with Tactile Spring Feedback */}
+                    <div className="mt-6 flex flex-wrap items-center gap-3">
+                      <motion.button
+                        whileTap={{ scale: 0.9, x: -3 }}
+                        type="button"
+                        onClick={handleSkipPrev}
+                        className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                        aria-label="Previous track"
+                      >
+                        <SkipBack className="w-4 h-4" />
+                      </motion.button>
+
+                      <motion.button
+                        whileTap={{ scale: 0.93 }}
+                        type="button"
+                        onClick={handleTogglePlayPause}
+                        className="relative px-6 h-10 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap overflow-hidden"
+                      >
+                        <AnimatePresence mode="wait">
+                          <motion.span
+                            key={isPlaying ? 'pause-btn' : 'play-btn'}
+                            initial={{ opacity: 0, scale: 0.65, rotate: -25 }}
+                            animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                            exit={{ opacity: 0, scale: 0.65, rotate: 25 }}
+                            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                            className="inline-flex items-center gap-2"
+                          >
+                            {isPlaying ? (
+                              <>
+                                <Pause className="w-4 h-4 fill-[#070709]" /> Pause Deck
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-4 h-4 fill-[#070709]" /> Play Hook
+                              </>
+                            )}
+                          </motion.span>
+                        </AnimatePresence>
+                      </motion.button>
+
+                      <motion.button
+                        whileTap={{ scale: 0.93, x: 3 }}
+                        type="button"
+                        onClick={handleSkipNext}
+                        className="px-4 h-10 rounded-xl border border-white/15 hover:border-[#E5A93C] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <span>Skip to Next Hook</span>
+                        <SkipForward className="w-4 h-4" />
+                      </motion.button>
+
+                      <motion.button
+                        whileTap={{ scale: 0.93, rotate: 4 }}
+                        type="button"
+                        onClick={handleShufflePlaylist}
+                        className="px-4 h-10 rounded-xl border border-white/10 hover:border-white/30 text-xs font-semibold uppercase tracking-wider text-zinc-300 hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Shuffle className="w-3.5 h-3.5" />
+                        <span>Shuffle Queue</span>
+                      </motion.button>
+
+                      <div className="ml-auto flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAudioMode((m) => (m === 'stream' ? 'synth' : 'stream'))
+                          }
+                          className="px-3.5 h-10 rounded-xl border border-white/10 hover:border-white/25 text-xs font-mono-tabular uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          title="Switch between Apple Music 256kbps AAC Hook Stream and Offline Club Synthesizer"
+                        >
+                          {audioMode === 'stream' ? (
+                            <>
+                              <Headphones className="w-4 h-4 text-[#E5A93C]" /> Apple Music AAC
+                            </>
+                          ) : (
+                            <>
+                              <Radio className="w-4 h-4 text-[#E5A93C]" /> Offline Synth
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setIsMuted((m) => !m)}
+                          className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/25 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+                          aria-label={isMuted ? 'Unmute' : 'Mute'}
+                        >
+                          {isMuted ? (
+                            <VolumeX className="w-4 h-4 text-amber-400" />
+                          ) : (
+                            <Volume2 className="w-4 h-4 text-[#E5A93C]" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Zero-Video Pure Audio Rotary Platter & 24-Band Spectrum Visualizer */}
+                  <AcousticDeckVisualizer
+                    trackId={currentTrack.id}
+                    title={currentTrack.title}
+                    artists={currentTrack.artists}
+                    bpm={currentTrack.bpm}
+                    energy={currentTrack.energy}
+                    hookStart={currentTrack.hookStart}
+                    hookEnd={currentTrack.hookEnd}
+                    isPlaying={isPlaying}
+                    activeSource={resolvedSource}
+                    artworkUrl={currentArtworkUrl}
+                    transitionTrigger={transitionCount}
+                  />
+                </div>
+              </motion.div>
+            )}
+
+            {/* Track List Table */}
+            <div className="mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
+              {playlist.map((track, idx) => {
+                const isCurrent = isApprovedAndPlaying && idx === currentTrackIndex;
+                return (
+                  <motion.div
+                    layout
+                    key={track.id}
+                    draggable
+                    onDragStart={() => setDraggedIdx(idx)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (draggedIdx === null || draggedIdx === idx) return;
+                      const copy = [...playlist];
+                      const [moved] = copy.splice(draggedIdx, 1);
+                      copy.splice(idx, 0, moved);
+                      setPlaylist(copy);
+                      setDraggedIdx(null);
+                    }}
+                    onClick={() => {
+                      setTransitionDirection(idx >= currentTrackIndex ? 1 : -1);
+                      setTransitionCount((c) => c + 1);
+                      setLastActionLabel('TRACK SELECTED · HOOK DROPPED');
+                      setCurrentTrackIndex(idx);
+                      setIsApprovedAndPlaying(true);
+                      setIsPlaying(true);
+                    }}
+                    className={`relative group px-4 sm:px-6 py-4 flex items-center justify-between gap-4 transition-colors cursor-pointer ${
+                      isCurrent ? 'bg-[#E5A93C]/[0.08]' : 'hover:bg-white/[0.02]'
+                    }`}
+                  >
+                    {/* Left: Drag Handle + Index + Title & Unboxed Metadata */}
+                    <div className="flex items-center gap-3 sm:gap-5 min-w-0 flex-1">
+                      <div
+                        className="text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0"
+                        title="Drag to reorder"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </div>
+
+                      <span
+                        className={`font-mono-tabular text-xs sm:text-sm font-semibold w-6 shrink-0 ${
+                          isCurrent ? 'text-[#E5A93C]' : 'text-zinc-500'
+                        }`}
+                      >
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`font-display text-base sm:text-xl font-bold tracking-tight truncate ${
+                            isCurrent ? 'text-[#E5A93C]' : 'text-[#F5F3EF]'
+                          }`}
+                        >
+                          {track.title}
+                        </div>
+                        <div className="flex items-center gap-2 text-xs sm:text-sm text-zinc-400 truncate mt-0.5">
+                          <span className="truncate">{track.artists}</span>
+                          <span aria-hidden="true" className="text-zinc-600">
+                            ·
+                          </span>
+                          <span className="font-mono-tabular text-xs text-zinc-500 shrink-0">
+                            {track.bpm} BPM
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right: VU Energy Bars + Hook Timestamp Window + Reorder + Skip [X] */}
+                    <div className="flex items-center gap-4 sm:gap-8 shrink-0">
+                      <div className="hidden sm:block">
+                        <EnergyBars
+                          energy={track.energy}
+                          isPlaying={isCurrent && isPlaying}
+                        />
+                      </div>
+
+                      <div className="text-right w-20 sm:w-24">
+                        <div className="font-mono-tabular text-xs sm:text-sm font-medium text-[#F5F3EF]">
+                          {track.hookStart} – {track.hookEnd}
+                        </div>
+                        <div className="text-[11px] font-mono-tabular text-zinc-500">
+                          {track.hookEndSec - track.hookStartSec}s hook
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          onClick={(e) => moveTrack(idx, -1, e)}
+                          disabled={idx === 0}
+                          className="w-7 h-5 flex items-center justify-center rounded bg-white/[0.04] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
+                          title="Move track up"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => moveTrack(idx, 1, e)}
+                          disabled={idx === playlist.length - 1}
+                          className="w-7 h-5 flex items-center justify-center rounded bg-white/[0.04] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
+                          title="Move track down"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => handleRemoveTrack(track.id, idx, e)}
+                        aria-label={`Remove ${track.title} from set`}
+                        title="Skip / remove track from tonight's set"
+                        className="w-11 h-11 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+
+            {/* Sticky Bottom Bar: APPROVE & PLAY or Compact Live Deck Bar (iPhone & Android Safe Area Ready) */}
+            <div className="fixed bottom-0 left-0 right-0 z-30 px-4 sm:px-10 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-[#070709] via-[#070709]/85 to-transparent">
+              <div className="max-w-[1280px] mx-auto pointer-events-auto">
+                {!isApprovedAndPlaying ? (
+                  <motion.button
+                    whileTap={{ scale: 0.98 }}
+                    type="button"
+                    onClick={handleApproveAndPlay}
+                    className="w-full min-h-[52px] py-3.5 sm:py-4.5 px-6 sm:px-8 rounded-2xl bg-[#E5A93C] text-[#070709] font-display text-base sm:text-xl font-extrabold uppercase tracking-wider hover:brightness-110 transition-all duration-150 cursor-pointer shadow-[0_15px_50px_rgba(229,169,60,0.35)] flex items-center justify-center gap-3"
+                  >
+                    <Play className="w-5 h-5 fill-[#070709]" />
+                    <span>Approve &amp; Play Tonight&apos;s Set</span>
+                  </motion.button>
+                ) : (
+                  <div
+                    onTouchStart={handleDeckTouchStart}
+                    onTouchEnd={handleDeckTouchEnd}
+                    className="w-full py-2.5 sm:py-3 px-4 sm:px-6 rounded-2xl bg-[#12141C]/95 backdrop-blur-xl border border-[#E5A93C]/50 text-[#F5F3EF] flex items-center justify-between gap-3 sm:gap-4 shadow-[0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <motion.button
+                        whileTap={{ scale: 0.88 }}
+                        type="button"
+                        onClick={handleTogglePlayPause}
+                        className="w-11 h-11 rounded-xl bg-[#E5A93C] text-[#070709] flex items-center justify-center shrink-0 cursor-pointer hover:brightness-110 transition-all"
+                        aria-label={isPlaying ? 'Pause' : 'Play'}
+                      >
+                        <AnimatePresence mode="wait">
+                          <motion.span
+                            key={isPlaying ? 'bar-pause' : 'bar-play'}
+                            initial={{ opacity: 0, scale: 0.5, rotate: -30 }}
+                            animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                            exit={{ opacity: 0, scale: 0.5, rotate: 30 }}
+                            transition={{ duration: 0.15 }}
+                          >
+                            {isPlaying ? (
+                              <Pause className="w-4 h-4 fill-[#070709]" />
+                            ) : (
+                              <Play className="w-4 h-4 fill-[#070709]" />
+                            )}
+                          </motion.span>
+                        </AnimatePresence>
+                      </motion.button>
+
+                      <div className="min-w-0 overflow-hidden">
+                        <AnimatePresence mode="wait">
+                          <motion.div
+                            key={currentTrack?.id}
+                            initial={{ opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -12 }}
+                            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                          >
+                            <div className="font-display text-sm sm:text-lg font-bold text-[#F5F3EF] truncate">
+                              {currentTrack?.title}
+                            </div>
+                            <div className="text-[11px] sm:text-xs text-zinc-400 font-mono-tabular truncate">
+                              {currentTrack?.artists} · {currentTrack?.hookStart}–
+                              {currentTrack?.hookEnd} (
+                              {formatSeconds(
+                                (currentTrack?.hookStartSec || 0) + hookElapsedSec
+                              )}
+                              )
+                            </div>
+                          </motion.div>
+                        </AnimatePresence>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <motion.button
+                        whileTap={{ scale: 0.92, rotate: 5 }}
+                        type="button"
+                        onClick={handleShufflePlaylist}
+                        aria-label="Shuffle queue"
+                        className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl border border-white/10 hover:border-white/25 text-xs font-semibold uppercase tracking-wider text-zinc-300 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                      >
+                        <Shuffle className="w-4 h-4" />
+                        <span className="hidden sm:inline">Shuffle</span>
+                      </motion.button>
+                      <motion.button
+                        whileTap={{ scale: 0.92, x: 3 }}
+                        type="button"
+                        onClick={handleSkipNext}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all whitespace-nowrap"
+                      >
+                        <span>Skip</span>
+                        <SkipForward className="w-4 h-4" />
+                      </motion.button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+      </main>
+
+      {/* Modals */}
+      <SongListsModal
+        isOpen={isSongListsOpen}
+        onClose={() => setIsSongListsOpen(false)}
+        onSelectLanguageAndStart={(lang) => {
+          setSelectedLanguages([lang]);
+          setStep(2);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
+      <SignInModal
+        isOpen={isSignInOpen}
+        onClose={() => setIsSignInOpen(false)}
+        userEmail={userEmail}
+        onSignIn={(email) => {
+          setUserEmail(email);
+          try {
+            localStorage.setItem('nocturn_host_email', email);
+          } catch {
+            // ignore storage errors
+          }
+        }}
+        onSignOut={() => {
+          setUserEmail(null);
+          try {
+            localStorage.removeItem('nocturn_host_email');
+          } catch {
+            // ignore storage errors
+          }
+        }}
+      />
+
+      <MobileInstallModal
+        isOpen={isMobileModalOpen}
+        onClose={() => setIsMobileModalOpen(false)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "NAUX — The Aux, Handled",
+  "description": "Tell NAUX the room and it plays the set: party songs that drop straight into the hook, tailored by language, genre, night phase, and crowd size.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
