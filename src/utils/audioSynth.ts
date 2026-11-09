@@ -243,6 +243,20 @@ class AppleMusicHookEngine {
     }
   }
 
+  public seekTo(seconds: number) {
+    if (!this.audioEl) return;
+    try {
+      const dur =
+        Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
+          ? this.audioEl.duration
+          : 30;
+      const clamped = Math.max(0, Math.min(dur - 0.4, seconds));
+      this.audioEl.currentTime = clamped;
+    } catch {
+      // ignore if audio stream is not yet seekable
+    }
+  }
+
   private clearFade() {
     if (this.fadeIntervalId !== null) {
       clearInterval(this.fadeIntervalId);

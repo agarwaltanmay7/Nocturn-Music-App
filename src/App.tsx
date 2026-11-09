@@ -44,6 +44,7 @@ import { SongListsModal } from './components/SongListsModal';
 import { SignInModal } from './components/SignInModal';
 import { MobileInstallModal } from './components/MobileInstallModal';
 import { AcousticDeckVisualizer } from './components/AcousticDeckVisualizer';
+import { HookWaveformScrubber } from './components/HookWaveformScrubber';
 import { partySynth, PlaybackSource, prefetchTrackAudio, triggerHaptic } from './utils/audioSynth';
 import {
   ChameleonTheme,
@@ -508,12 +509,12 @@ export default function App() {
           STRICT 3-ZONE TOP BAR CONTRACT
       ===================================================================== */}
       <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#070709]/85 border-b border-white/[0.07]">
-        <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-10 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single text element wordmark */}
           <button
             type="button"
             onClick={resetWizard}
-            className="font-display text-xl font-extrabold tracking-tight text-[#F5F3EF] whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#F5F3EF] whitespace-nowrap shrink-0 cursor-pointer"
           >
             NOCTURN
           </button>
@@ -569,7 +570,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsSignInOpen(true)}
-              className="min-h-[40px] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#070709] bg-[#E5A93C] rounded-lg hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold uppercase tracking-wider text-[#070709] bg-[#E5A93C] rounded-lg hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               {userEmail ? userEmail.split('@')[0] : 'Host Pass'}
             </button>
@@ -577,9 +578,9 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Quick-Access Bar (visible on < md screens for one-handed thumb navigation) */}
-      <div className="md:hidden sticky top-16 z-30 bg-[#070709]/95 backdrop-blur-md border-b border-white/[0.06] px-4 py-2 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-3 text-[11px] font-mono-tabular uppercase tracking-wider text-zinc-400 shrink-0">
+      {/* Mobile Quick-Access Bar (visible on < md screens, non-sticky so viewport stays open) */}
+      <div className="md:hidden relative z-20 bg-[#070709] border-b border-white/[0.06] px-4 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-2.5 text-[11px] font-mono-tabular uppercase tracking-wider text-zinc-400 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -589,7 +590,7 @@ export default function App() {
                 builderSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
               }, 80);
             }}
-            className={`min-h-[36px] px-2 transition-colors cursor-pointer ${
+            className={`min-h-[36px] px-1.5 transition-colors cursor-pointer ${
               step !== 'playlist' ? 'text-[#E5A93C] font-semibold' : 'text-zinc-400'
             }`}
           >
@@ -602,9 +603,9 @@ export default function App() {
               triggerHaptic(8);
               setIsSongListsOpen(true);
             }}
-            className="min-h-[36px] px-2 text-zinc-400 hover:text-[#F5F3EF] transition-colors cursor-pointer"
+            className="min-h-[36px] px-1.5 text-zinc-400 hover:text-[#F5F3EF] transition-colors cursor-pointer"
           >
-            Song Vault
+            Vault
           </button>
           {playlist.length > 0 && (
             <>
@@ -615,11 +616,11 @@ export default function App() {
                   triggerHaptic(10);
                   setStep('playlist');
                 }}
-                className={`min-h-[36px] px-2 transition-colors cursor-pointer ${
+                className={`min-h-[36px] px-1.5 transition-colors cursor-pointer ${
                   step === 'playlist' ? 'text-[#E5A93C] font-semibold' : 'text-[#F5F3EF]'
                 }`}
               >
-                Tonight&apos;s Set ({playlist.length})
+                Set ({playlist.length})
               </button>
             </>
           )}
@@ -630,7 +631,7 @@ export default function App() {
             triggerHaptic(10);
             setIsMobileModalOpen(true);
           }}
-          className="min-h-[36px] px-2.5 py-1 rounded-lg bg-[#141720] border border-white/[0.08] text-[10px] font-mono-tabular uppercase tracking-wider text-[#E5A93C] shrink-0 cursor-pointer"
+          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#141720] border border-white/[0.08] text-[10px] font-mono-tabular uppercase tracking-wider text-[#E5A93C] shrink-0 cursor-pointer"
         >
           iOS & Android
         </button>
@@ -653,18 +654,18 @@ export default function App() {
               transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
             >
               {/* Editorial & Hardware Hero Section */}
-            <section className="max-w-[1280px] mx-auto px-6 sm:px-10 pt-8 sm:pt-10 pb-12 sm:pb-14 border-b border-white/[0.07]">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+            <section className="max-w-[1280px] mx-auto px-4 sm:px-10 pt-5 sm:pt-10 pb-8 sm:pb-14 border-b border-white/[0.07]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 items-stretch">
                 {/* Left Column: Brand Proposition */}
                 <div className="lg:col-span-7 flex flex-col justify-between">
                   <div>
-                    <div className="text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
+                    <div className="text-[11px] sm:text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
                       PRIVATE ROOM SOUND · HOOK-TIMED CURATION
                     </div>
 
                     <h1
-                      className="font-display font-extrabold text-[#F5F3EF] tracking-tight leading-[1.03] mt-4"
-                      style={{ fontSize: 'clamp(2.35rem, 4.5vw, 4.25rem)', textWrap: 'balance' }}
+                      className="font-display font-extrabold text-[#F5F3EF] tracking-tight leading-[1.04] mt-3 sm:mt-4"
+                      style={{ fontSize: 'clamp(1.95rem, 5.5vw, 4.25rem)', textWrap: 'balance' }}
                     >
                       The aux, elevated to a{' '}
                       <span className="font-editorial font-normal text-[#E5A93C]">
@@ -672,15 +673,15 @@ export default function App() {
                       </span>
                     </h1>
 
-                    <p className="text-zinc-400 text-base sm:text-lg leading-relaxed mt-5 max-w-2xl">
+                    <p className="text-zinc-400 text-sm sm:text-lg leading-relaxed mt-3.5 sm:mt-5 max-w-2xl">
                       Tell NOCTURN the room—languages, genres, hour of the night, and headcount.
                       It builds a seamless party set where every track drops straight into its peak
                       hook and cuts before the energy dips.
                     </p>
                   </div>
 
-                  <div className="mt-8 pt-6 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:text-sm text-zinc-400 font-mono-tabular">
+                  <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3 gap-y-1.5 text-xs sm:text-sm text-zinc-400 font-mono-tabular">
                       <span className="text-[#F5F3EF] font-medium">1,396 Master Cuts</span>
                       <span aria-hidden="true">·</span>
                       <span>5 Languages</span>
@@ -718,41 +719,55 @@ export default function App() {
 
                 {/* Right Column: Tactile Hardware Hook-Window Preview Deck */}
                 <div className="lg:col-span-5">
-                  <div className="h-full rounded-2xl bg-[#0E1016] border border-white/[0.08] p-6 sm:p-7 flex flex-col justify-between">
-                    <div className="flex items-center justify-between text-xs font-mono-tabular text-zinc-400">
+                  <div className="h-full rounded-2xl bg-[#0E1016] border border-white/[0.08] p-4 sm:p-7 flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-[11px] sm:text-xs font-mono-tabular text-zinc-400">
                       <span>HOOK ENGINE ARCHITECTURE</span>
                       <span className="text-[#E5A93C]">AUTO-CUE ENABLED</span>
                     </div>
 
-                    <div className="my-6 p-5 rounded-xl bg-[#070709] border border-white/[0.06]">
+                    <div className="my-4 sm:my-6 p-4 sm:p-5 rounded-xl bg-[#070709] border border-white/[0.06]">
                       <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <div className="text-xs font-mono-tabular text-zinc-500">
+                        <div className="min-w-0">
+                          <div className="text-[11px] sm:text-xs font-mono-tabular text-zinc-500">
                             SAMPLE HOOK WINDOW · 118 BPM
                           </div>
-                          <div className="font-display text-xl font-bold text-[#F5F3EF] mt-0.5">
+                          <div className="font-display text-lg sm:text-xl font-bold text-[#F5F3EF] mt-0.5 truncate">
                             Lutt Putt Gaya
                           </div>
-                          <div className="text-xs text-zinc-400">
+                          <div className="text-xs text-zinc-400 truncate">
                             Arijit Singh, Swanand Kirkire &amp; IP Singh
                           </div>
                         </div>
                         <EnergyBars energy={7} />
                       </div>
 
-                      {/* Visual Hook Slice Diagram */}
-                      <div className="mt-5">
-                        <div className="flex items-center justify-between text-[11px] font-mono-tabular text-zinc-500 mb-1.5">
-                          <span>0:00 Intro skipped</span>
+                      {/* Visual 36-Bar Hook Slice Micro-Waveform Diagram */}
+                      <div className="mt-4 sm:mt-5">
+                        <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-mono-tabular text-zinc-500 mb-2">
+                          <span>0:00 Intro</span>
                           <span className="text-[#E5A93C] font-semibold">
-                            2:27 — 2:59 Peak Hook Active
+                            2:27 — 2:59 Peak Hook
                           </span>
-                          <span>3:42 Outro cut</span>
+                          <span>3:42 Cut</span>
                         </div>
-                        <div className="h-2.5 w-full rounded-full bg-white/[0.05] relative overflow-hidden flex">
-                          <div className="w-[58%] h-full bg-transparent" />
-                          <div className="w-[24%] h-full bg-[#E5A93C] rounded-full shadow-[0_0_12px_rgba(229,169,60,0.7)]" />
-                          <div className="flex-1 h-full bg-transparent" />
+                        <div className="h-9 sm:h-10 w-full rounded-xl bg-white/[0.03] border border-white/[0.06] px-2 sm:px-2.5 py-1.5 relative overflow-hidden flex items-center justify-between gap-[2px] sm:gap-[3px]">
+                          {Array.from({ length: 36 }, (_, bIdx) => {
+                            const isHookSlice = bIdx >= 14 && bIdx <= 26;
+                            const hPct = isHookSlice
+                              ? 52 + ((bIdx * 17) % 45)
+                              : 20 + ((bIdx * 11) % 24);
+                            return (
+                              <span
+                                key={bIdx}
+                                style={{ height: `${hPct}%` }}
+                                className={`flex-1 min-w-[2px] rounded-full ${
+                                  isHookSlice
+                                    ? 'bg-[#E5A93C] shadow-[0_0_8px_rgba(229,169,60,0.45)]'
+                                    : 'bg-white/[0.12]'
+                                }`}
+                              />
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -776,33 +791,33 @@ export default function App() {
             {/* STEP 01 / 04: LANGUAGE CURATION */}
             <section
               ref={builderSectionRef}
-              className="max-w-[1280px] mx-auto px-6 sm:px-10 py-14 pb-28"
+              className="max-w-[1280px] mx-auto px-4 sm:px-10 py-8 sm:py-14 pb-24 sm:pb-28"
             >
               {/* Step Progress Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
-                <div className="flex items-center gap-3 text-xs font-mono-tabular">
+              <div className="flex items-center justify-between gap-2 pb-4 sm:pb-6 border-b border-white/[0.07] overflow-x-auto no-scrollbar">
+                <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-mono-tabular whitespace-nowrap">
                   <span className="text-[#E5A93C] font-semibold">01 / 04 · LANGUAGES</span>
                   <span className="text-zinc-600">·</span>
-                  <span className="text-zinc-500">02. SONIC STYLE</span>
-                  <span className="text-zinc-600">·</span>
-                  <span className="text-zinc-500">03. NIGHT PHASE</span>
-                  <span className="text-zinc-600">·</span>
-                  <span className="text-zinc-500">04. ROOM SIZE</span>
+                  <span className="text-zinc-500">02. STYLES</span>
+                  <span className="text-zinc-600 hidden sm:inline">·</span>
+                  <span className="text-zinc-500 hidden sm:inline">03. PHASE</span>
+                  <span className="text-zinc-600 hidden sm:inline">·</span>
+                  <span className="text-zinc-500 hidden sm:inline">04. SIZE</span>
                 </div>
-                <span className="text-xs font-mono-tabular text-zinc-400">
+                <span className="text-[11px] sm:text-xs font-mono-tabular text-zinc-400 shrink-0">
                   {selectedLanguages.length} selected
                 </span>
               </div>
 
-              <div className="mt-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div className="mt-6 sm:mt-8 flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6">
                 <div>
                   <h2
                     className="font-display font-bold text-[#F5F3EF] tracking-tight"
-                    style={{ fontSize: 'clamp(2rem, 3.5vw, 3rem)' }}
+                    style={{ fontSize: 'clamp(1.65rem, 4vw, 3rem)' }}
                   >
                     01. What languages is the room feeling?
                   </h2>
-                  <p className="text-zinc-400 text-base mt-2">
+                  <p className="text-zinc-400 text-sm sm:text-base mt-1.5 sm:mt-2">
                     Pick every language the crowd wants to hear tonight. You can blend multiple catalogs.
                   </p>
                 </div>
@@ -816,7 +831,7 @@ export default function App() {
                     setStep(2);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 self-start md:self-auto shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
+                  className="hidden md:inline-flex px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
                 >
                   <span>Next: Sonic Styles</span>
                   <ArrowRight className="w-4 h-4" />
@@ -824,7 +839,7 @@ export default function App() {
               </div>
 
               {/* Language Cards Grid */}
-              <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="mt-6 sm:mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
                 {LANGUAGES.map((lang, index) => {
                   const isSelected = selectedLanguages.includes(lang.id);
                   return (
@@ -840,8 +855,11 @@ export default function App() {
                       }}
                       whileHover={{ y: -4 }}
                       whileTap={{ scale: 0.985 }}
-                      onClick={() => toggleLanguage(lang.id)}
-                      className={`group text-left rounded-2xl p-6 sm:p-7 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[180px] ${
+                      onClick={() => {
+                        triggerHaptic(8);
+                        toggleLanguage(lang.id);
+                      }}
+                      className={`group text-left rounded-2xl p-4.5 sm:p-7 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[180px] ${
                         isSelected
                           ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
                           : 'border-white/[0.08] bg-[#0C0D12] hover:border-white/25'
@@ -849,7 +867,7 @@ export default function App() {
                     >
                       <div>
                         <div className="flex items-center justify-between gap-3">
-                          <span className="font-mono-tabular text-xs text-zinc-500">
+                          <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500">
                             0{index + 1} · {lang.readyCount} TRACKS READY
                           </span>
                           <span
@@ -863,23 +881,42 @@ export default function App() {
                           </span>
                         </div>
 
-                        <div className="font-display text-2xl sm:text-3xl font-bold text-[#F5F3EF] mt-3 tracking-tight">
+                        <div className="font-display text-xl sm:text-3xl font-bold text-[#F5F3EF] mt-2 sm:mt-3 tracking-tight">
                           {lang.label}
                         </div>
-                        <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
+                        <p className="text-xs sm:text-sm text-zinc-400 mt-1 sm:mt-2 leading-relaxed">
                           {LANGUAGE_SUBTITLES[lang.id]}
                         </p>
                       </div>
 
-                      <div className="mt-5 pt-4 border-t border-white/[0.05] flex items-center justify-between text-xs text-zinc-400">
+                      <div className="mt-3.5 sm:mt-5 pt-3 sm:pt-4 border-t border-white/[0.05] flex items-center justify-between text-xs text-zinc-400">
                         <span>{lang.genres.length} style sub-curations</span>
                         <span className={isSelected ? 'text-[#E5A93C] font-medium' : 'text-zinc-500'}>
-                          {isSelected ? 'Included in Set' : 'Click to add'}
+                          {isSelected ? 'Included in Set' : 'Tap to add'}
                         </span>
                       </div>
                     </motion.button>
                   );
                 })}
+              </div>
+
+              {/* Smartphone Thumb-Zone Sticky Continue CTA */}
+              <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 px-4 pt-2 pb-safe bg-gradient-to-t from-[#070709] via-[#070709]/95 to-transparent pointer-events-none">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(12);
+                    if (selectedLanguages.length === 0) {
+                      setSelectedLanguages(['hindi']);
+                    }
+                    setStep(2);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="pointer-events-auto w-full min-h-[50px] rounded-2xl bg-[#E5A93C] text-[#070709] text-xs font-extrabold uppercase tracking-wider shadow-[0_12px_40px_rgba(229,169,60,0.35)] flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <span>Next: Sonic Styles ({selectedLanguages.length} Selected)</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
             </section>
           </motion.div>
@@ -895,22 +932,22 @@ export default function App() {
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28"
+            className="max-w-[1280px] mx-auto px-4 sm:px-10 py-6 sm:py-10 pb-28"
           >
             {/* Step Progress Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+            <div className="flex items-center justify-between gap-3 pb-4 sm:pb-6 border-b border-white/[0.07]">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[38px] text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Back to Languages</span>
+                <span>Languages</span>
               </button>
 
-              <div className="flex items-center gap-4">
-                <span className="text-xs font-mono-tabular text-[#E5A93C]">
-                  STEP 02 / 04 · SONIC STYLES
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] sm:text-xs font-mono-tabular text-[#E5A93C]">
+                  02 / 04 · STYLES
                 </span>
                 <button
                   type="button"
@@ -924,15 +961,15 @@ export default function App() {
             </div>
 
             {/* Heading */}
-            <div className="mt-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div className="mt-6 sm:mt-8 flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6">
               <div>
                 <h1
                   className="font-display font-bold text-[#F5F3EF] tracking-tight"
-                  style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
+                  style={{ fontSize: 'clamp(1.75rem, 4vw, 3.5rem)' }}
                 >
                   02. What kind of music?
                 </h1>
-                <p className="text-zinc-400 text-base sm:text-lg mt-2">
+                <p className="text-zinc-400 text-sm sm:text-lg mt-1.5 sm:mt-2">
                   Optional. Pick specific styles like Dance, Retro, Romantic, Sufi, or Desi Hip-Hop—or skip a language to take anything in it.
                 </p>
               </div>
@@ -943,27 +980,27 @@ export default function App() {
                   setStep(3);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 self-start md:self-auto shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
+                className="hidden md:inline-flex px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
               >
                 <span>Next: Night Phase</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Genre Cards Grouped by Selected Language */}
-            <div className="mt-10 space-y-10">
+            {/* Genre Cards Grouped by Selected Language (2-Column Grid on Smartphones) */}
+            <div className="mt-7 sm:mt-10 space-y-8 sm:space-y-10">
               {step2LanguageConfigs.map((langConfig) => (
-                <div key={langConfig.id} className="pt-6 border-t border-white/[0.06] first:border-t-0 first:pt-0">
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className="font-display text-lg font-bold uppercase tracking-wider text-[#E5A93C]">
+                <div key={langConfig.id} className="pt-5 sm:pt-6 border-t border-white/[0.06] first:border-t-0 first:pt-0">
+                  <div className="flex items-center justify-between mb-3.5 sm:mb-4">
+                    <h2 className="font-display text-base sm:text-lg font-bold uppercase tracking-wider text-[#E5A93C]">
                       {langConfig.label}
                     </h2>
-                    <span className="text-xs font-mono-tabular text-zinc-500">
-                      {langConfig.readyCount} total tracks in language
+                    <span className="text-[11px] sm:text-xs font-mono-tabular text-zinc-500">
+                      {langConfig.readyCount} tracks
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
                     {langConfig.genres.map((genre, gIdx) => {
                       const isSelected = selectedGenres.includes(genre.id);
                       return (
@@ -979,15 +1016,18 @@ export default function App() {
                           }}
                           whileHover={{ y: -3 }}
                           whileTap={{ scale: 0.98 }}
-                          onClick={() => toggleGenre(genre.id)}
-                          className={`text-left rounded-2xl p-6 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[138px] ${
+                          onClick={() => {
+                            triggerHaptic(8);
+                            toggleGenre(genre.id);
+                          }}
+                          className={`text-left rounded-2xl p-4 sm:p-6 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[108px] sm:min-h-[138px] ${
                             isSelected
                               ? 'border-[#E5A93C] bg-[#14151E] shadow-[0_10px_30px_rgba(229,169,60,0.1)]'
                               : 'border-white/[0.08] bg-[#0C0D12] hover:border-white/25'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="font-display text-xl font-bold text-[#F5F3EF] tracking-tight">
+                            <span className="font-display text-base sm:text-xl font-bold text-[#F5F3EF] tracking-tight leading-snug">
                               {genre.label}
                             </span>
                             <span
@@ -1001,7 +1041,7 @@ export default function App() {
                             </span>
                           </div>
 
-                          <div className="mt-6 flex items-center justify-between text-xs font-mono-tabular text-zinc-400">
+                          <div className="mt-4 sm:mt-6 flex items-center justify-between text-[11px] sm:text-xs font-mono-tabular text-zinc-400">
                             <span>{genre.readyCount} ready</span>
                             {isSelected && <span className="text-[#E5A93C]">Active</span>}
                           </div>
@@ -1011,6 +1051,25 @@ export default function App() {
                   </div>
                 </div>
               ))}
+            </div>
+
+            {/* Smartphone Thumb-Zone Sticky Continue CTA */}
+            <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 px-4 pt-2 pb-safe bg-gradient-to-t from-[#070709] via-[#070709]/95 to-transparent pointer-events-none">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(12);
+                  setStep(3);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="pointer-events-auto w-full min-h-[50px] rounded-2xl bg-[#E5A93C] text-[#070709] text-xs font-extrabold uppercase tracking-wider shadow-[0_12px_40px_rgba(229,169,60,0.35)] flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <span>
+                  Next: Night Phase{' '}
+                  {selectedGenres.length > 0 ? `(${selectedGenres.length} Styles)` : '(All Styles)'}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
           </motion.section>
         )}
@@ -1025,21 +1084,21 @@ export default function App() {
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28"
+            className="max-w-[1280px] mx-auto px-4 sm:px-10 py-6 sm:py-10 pb-24"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+            <div className="flex items-center justify-between gap-3 pb-4 sm:pb-6 border-b border-white/[0.07]">
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[38px] text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Back to Sonic Styles</span>
+                <span>Sonic Styles</span>
               </button>
 
-              <div className="flex items-center gap-4">
-                <span className="text-xs font-mono-tabular text-[#E5A93C]">
-                  STEP 03 / 04 · NIGHT PHASE
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] sm:text-xs font-mono-tabular text-[#E5A93C]">
+                  03 / 04 · NIGHT PHASE
                 </span>
                 <button
                   type="button"
@@ -1052,19 +1111,19 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mt-8">
+            <div className="mt-6 sm:mt-8">
               <h1
                 className="font-display font-bold text-[#F5F3EF] tracking-tight"
-                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
+                style={{ fontSize: 'clamp(1.75rem, 4vw, 3.5rem)' }}
               >
                 03. Where in the night are we?
               </h1>
-              <p className="text-zinc-400 text-base sm:text-lg mt-2">
+              <p className="text-zinc-400 text-sm sm:text-lg mt-1.5 sm:mt-2">
                 Select the current phase of the party to calibrate BPM pacing and hook density.
               </p>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="mt-6 sm:mt-8 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
               {NIGHT_PHASES.map((phase, idx) => {
                 const isSelected = nightPhase === phase.id;
                 const meta = NIGHT_PHASE_META[phase.id];
@@ -1082,11 +1141,12 @@ export default function App() {
                     whileHover={{ y: -4 }}
                     whileTap={{ scale: 0.985 }}
                     onClick={() => {
+                      triggerHaptic(10);
                       setNightPhase(phase.id);
                       setStep(4);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className={`group text-left rounded-2xl p-7 sm:p-8 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[210px] ${
+                    className={`group text-left rounded-2xl p-5 sm:p-8 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[156px] sm:min-h-[210px] ${
                       isSelected
                         ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
                         : 'border-white/[0.08] bg-[#0C0D12] hover:border-[#E5A93C]/60'
@@ -1094,24 +1154,24 @@ export default function App() {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-4">
-                        <span className="font-mono-tabular text-xs text-zinc-500">
+                        <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500">
                           PHASE 0{idx + 1} · {meta.bpmRange}
                         </span>
                         <EnergyBars energy={phase.maxEnergy} />
                       </div>
 
-                      <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F3EF] mt-4 tracking-tight">
+                      <h2 className="font-display text-xl sm:text-3xl font-bold text-[#F5F3EF] mt-3 sm:mt-4 tracking-tight">
                         {phase.label}
                       </h2>
-                      <p className="text-zinc-400 text-base mt-2">
+                      <p className="text-zinc-400 text-xs sm:text-base mt-1.5 sm:mt-2">
                         {phase.description}
                       </p>
                     </div>
 
-                    <div className="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-400">
-                      <span>{meta.cueStyle}</span>
-                      <span className="text-[#E5A93C] font-medium inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform duration-300">
-                        Select Phase <ArrowRight className="w-3.5 h-3.5" />
+                    <div className="mt-4 sm:mt-6 pt-3.5 sm:pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-400">
+                      <span className="truncate">{meta.cueStyle}</span>
+                      <span className="text-[#E5A93C] font-medium inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform duration-300 shrink-0 ml-2">
+                        Select <ArrowRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
                   </motion.button>
@@ -1131,21 +1191,21 @@ export default function App() {
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-28"
+            className="max-w-[1280px] mx-auto px-4 sm:px-10 py-6 sm:py-10 pb-24"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+            <div className="flex items-center justify-between gap-3 pb-4 sm:pb-6 border-b border-white/[0.07]">
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="min-h-[38px] text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Back to Night Phase</span>
+                <span>Night Phase</span>
               </button>
 
-              <div className="flex items-center gap-4">
-                <span className="text-xs font-mono-tabular text-[#E5A93C]">
-                  STEP 04 / 04 · ROOM CAPACITY
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] sm:text-xs font-mono-tabular text-[#E5A93C]">
+                  04 / 04 · ROOM SIZE
                 </span>
                 <button
                   type="button"
@@ -1158,19 +1218,19 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mt-8">
+            <div className="mt-6 sm:mt-8">
               <h1
                 className="font-display font-bold text-[#F5F3EF] tracking-tight"
-                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
+                style={{ fontSize: 'clamp(1.75rem, 4vw, 3.5rem)' }}
               >
                 04. How many people are in the party?
               </h1>
-              <p className="text-zinc-400 text-base sm:text-lg mt-2">
+              <p className="text-zinc-400 text-sm sm:text-lg mt-1.5 sm:mt-2">
                 Final step. We tune vocal presence and hook cut length to match your crowd density.
               </p>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="mt-6 sm:mt-8 grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-5">
               {CROWD_SIZES.map((crowd, idx) => {
                 const isSelected = crowdSize === crowd.id;
                 return (
@@ -1187,28 +1247,29 @@ export default function App() {
                     whileHover={{ y: -4 }}
                     whileTap={{ scale: 0.985 }}
                     onClick={() => {
+                      triggerHaptic(12);
                       setCrowdSize(crowd.id);
                       buildAndOpenSet(selectedLanguages, selectedGenres, nightPhase, crowd.id);
                     }}
-                    className={`group text-left rounded-2xl p-8 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[220px] ${
+                    className={`group text-left rounded-2xl p-5 sm:p-8 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[148px] sm:min-h-[220px] ${
                       isSelected
                         ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
                         : 'border-white/[0.08] bg-[#0C0D12] hover:border-[#E5A93C]'
                     }`}
                   >
                     <div>
-                      <span className="font-mono-tabular text-xs text-zinc-500">
+                      <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500">
                         ROOM SCALE 0{idx + 1}
                       </span>
-                      <div className="font-display text-4xl sm:text-5xl font-extrabold text-[#F5F3EF] mt-3 tabular-nums">
+                      <div className="font-display text-3xl sm:text-5xl font-extrabold text-[#F5F3EF] mt-1.5 sm:mt-3 tabular-nums">
                         {crowd.label}
                       </div>
-                      <p className="text-zinc-400 text-base mt-3">
+                      <p className="text-zinc-400 text-xs sm:text-base mt-1.5 sm:mt-3">
                         {crowd.description}
                       </p>
                     </div>
 
-                    <div className="mt-8 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-[#E5A93C] font-medium">
+                    <div className="mt-4 sm:mt-8 pt-3.5 sm:pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-[#E5A93C] font-medium">
                       <span>Generate Tonight&apos;s Set</span>
                       <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-300" />
                     </div>
@@ -1229,7 +1290,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-[1280px] mx-auto px-6 sm:px-10 py-10 pb-20"
+            className="max-w-[1280px] mx-auto px-4 sm:px-10 py-6 sm:py-10 pb-20"
           >
             {/* Top Sub-bar */}
             <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
@@ -1447,46 +1508,37 @@ export default function App() {
                       </AnimatePresence>
                     </div>
 
-                    {/* Hook Timeline Progress Bar */}
-                    <div className="mt-5">
-                      <div className="flex items-center justify-between text-xs font-mono-tabular text-zinc-400 mb-2">
-                        <span>
-                          HOOK IN {currentTrack.hookStart} (+{hookElapsedSec}s elapsed)
-                        </span>
-                        <span
-                          className="transition-colors duration-700"
-                          style={{ color: chameleonTheme.primaryHex }}
-                        >
-                          NEXT TRACK DROP AT {currentTrack.hookEnd}
-                        </span>
-                      </div>
-                      <div className="w-full h-2 bg-black rounded-full overflow-hidden border border-white/[0.06]">
-                        <div
-                          className="h-full transition-all duration-300"
-                          style={{
-                            background: `linear-gradient(90deg, ${chameleonTheme.primaryHex} 0%, ${chameleonTheme.secondaryHex} 100%)`,
-                            boxShadow: `0 0 12px rgba(${chameleonTheme.primaryRgb}, 0.65)`,
-                            width: `${Math.min(
-                              100,
-                              (hookElapsedSec /
-                                Math.max(
-                                  15,
-                                  currentTrack.hookEndSec - currentTrack.hookStartSec
-                                )) *
-                                100
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
+                    {/* Interactive 60-Bar Studio Waveform Scrubber (Intro / Peak Hook / Outro) */}
+                    <HookWaveformScrubber
+                      trackId={currentTrack.id}
+                      bpm={currentTrack.bpm}
+                      energy={currentTrack.energy}
+                      hookStart={currentTrack.hookStart}
+                      hookEnd={currentTrack.hookEnd}
+                      hookStartSec={currentTrack.hookStartSec}
+                      hookEndSec={currentTrack.hookEndSec}
+                      elapsedSec={hookElapsedSec}
+                      isPlaying={isPlaying}
+                      chameleonTheme={chameleonTheme}
+                      onSeek={(targetSec) => {
+                        setHookElapsedSec(targetSec);
+                        partySynth.seekTo(targetSec);
+                        setLastActionLabel(
+                          targetSec === 0
+                            ? 'REPLAYED CHORUS DROP'
+                            : `SCRUBBED TO +${targetSec}S`
+                        );
+                        setTransitionCount((c) => c + 1);
+                      }}
+                    />
 
-                    {/* Deck Transport Buttons with Tactile Spring Feedback */}
-                    <div className="mt-6 flex flex-wrap items-center gap-3">
+                    {/* Deck Transport Buttons with Smartphone & Desktop Ergonomics */}
+                    <div className="mt-5 sm:mt-6 flex flex-wrap items-center gap-2 sm:gap-3">
                       <motion.button
                         whileTap={{ scale: 0.9, x: -3 }}
                         type="button"
                         onClick={handleSkipPrev}
-                        className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                        className="w-11 h-11 sm:w-10 sm:h-10 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer shrink-0"
                         aria-label="Previous track"
                       >
                         <SkipBack className="w-4 h-4" />
@@ -1502,7 +1554,7 @@ export default function App() {
                             ? `0 0 24px rgba(${chameleonTheme.primaryRgb}, 0.4)`
                             : 'none',
                         }}
-                        className="relative px-6 h-10 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 hover:brightness-110 transition-all duration-500 cursor-pointer whitespace-nowrap overflow-hidden"
+                        className="relative flex-1 sm:flex-initial justify-center px-5 sm:px-6 h-11 sm:h-10 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 hover:brightness-110 transition-all duration-500 cursor-pointer whitespace-nowrap overflow-hidden"
                       >
                         <AnimatePresence mode="wait">
                           <motion.span
@@ -1530,9 +1582,10 @@ export default function App() {
                         whileTap={{ scale: 0.93, x: 3 }}
                         type="button"
                         onClick={handleSkipNext}
-                        className="px-4 h-10 rounded-xl border border-white/15 hover:border-[#E5A93C] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-3.5 sm:px-4 h-11 sm:h-10 rounded-xl border border-white/15 hover:border-[#E5A93C] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
-                        <span>Skip to Next Hook</span>
+                        <span className="sm:hidden">Skip</span>
+                        <span className="hidden sm:inline">Skip to Next Hook</span>
                         <SkipForward className="w-4 h-4" />
                       </motion.button>
 
@@ -1540,10 +1593,10 @@ export default function App() {
                         whileTap={{ scale: 0.93, rotate: 4 }}
                         type="button"
                         onClick={handleShufflePlaylist}
-                        className="px-4 h-10 rounded-xl border border-white/10 hover:border-white/30 text-xs font-semibold uppercase tracking-wider text-zinc-300 hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-3.5 sm:px-4 h-10 rounded-xl border border-white/10 hover:border-white/30 text-xs font-semibold uppercase tracking-wider text-zinc-300 hover:text-white inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Shuffle className="w-3.5 h-3.5" />
-                        <span>Shuffle Queue</span>
+                        <span>Shuffle</span>
                       </motion.button>
 
                       <div className="ml-auto flex items-center gap-2">
@@ -1552,16 +1605,17 @@ export default function App() {
                           onClick={() =>
                             setAudioMode((m) => (m === 'stream' ? 'synth' : 'stream'))
                           }
-                          className="px-3.5 h-10 rounded-xl border border-white/10 hover:border-white/25 text-xs font-mono-tabular uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-3 sm:px-3.5 h-10 rounded-xl border border-white/10 hover:border-white/25 text-[11px] sm:text-xs font-mono-tabular uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                           title="Switch between Apple Music 256kbps AAC Hook Stream and Offline Club Synthesizer"
                         >
                           {audioMode === 'stream' ? (
                             <>
-                              <Headphones className="w-4 h-4 text-[#E5A93C]" /> Apple Music AAC
+                              <Headphones className="w-3.5 h-3.5 text-[#E5A93C]" />{' '}
+                              <span className="hidden xs:inline">Apple</span> AAC
                             </>
                           ) : (
                             <>
-                              <Radio className="w-4 h-4 text-[#E5A93C]" /> Offline Synth
+                              <Radio className="w-3.5 h-3.5 text-[#E5A93C]" /> Synth
                             </>
                           )}
                         </button>
@@ -1569,7 +1623,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setIsMuted((m) => !m)}
-                          className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/25 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+                          className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/25 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer shrink-0"
                           aria-label={isMuted ? 'Unmute' : 'Mute'}
                         >
                           {isMuted ? (
@@ -1601,8 +1655,8 @@ export default function App() {
               </motion.div>
             )}
 
-            {/* Track List Table */}
-            <div className="mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
+            {/* Track List Table (Optimized for Smartphone Readability & Touch Targets) */}
+            <div className="mt-6 sm:mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
               {playlist.map((track, idx) => {
                 const isCurrent = isApprovedAndPlaying && idx === currentTrackIndex;
                 return (
@@ -1635,21 +1689,21 @@ export default function App() {
                           }
                         : undefined
                     }
-                    className={`relative group px-4 sm:px-6 py-4 flex items-center justify-between gap-4 transition-all duration-500 cursor-pointer ${
+                    className={`relative group px-3.5 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-4 transition-all duration-500 cursor-pointer ${
                       isCurrent ? '' : 'hover:bg-white/[0.02]'
                     }`}
                   >
-                    {/* Left: Drag Handle + Index + Title & Unboxed Metadata */}
-                    <div className="flex items-center gap-3 sm:gap-5 min-w-0 flex-1">
+                    {/* Left: Drag Handle (Desktop) + Index + Title & Unboxed Metadata */}
+                    <div className="flex items-center gap-2.5 sm:gap-5 min-w-0 flex-1">
                       <div
-                        className="text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0"
+                        className="hidden sm:block text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0"
                         title="Drag to reorder"
                       >
                         <GripVertical className="w-4 h-4" />
                       </div>
 
                       <span
-                        className="font-mono-tabular text-xs sm:text-sm font-semibold w-6 shrink-0 transition-colors duration-500"
+                        className="font-mono-tabular text-xs sm:text-sm font-semibold w-5 sm:w-6 shrink-0 transition-colors duration-500"
                         style={{ color: isCurrent ? chameleonTheme.primaryHex : '#71717a' }}
                       >
                         {String(idx + 1).padStart(2, '0')}
@@ -1662,20 +1716,26 @@ export default function App() {
                         >
                           {track.title}
                         </div>
-                        <div className="flex items-center gap-2 text-xs sm:text-sm text-zinc-400 truncate mt-0.5">
+                        <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-zinc-400 truncate mt-0.5">
                           <span className="truncate">{track.artists}</span>
-                          <span aria-hidden="true" className="text-zinc-600">
+                          <span aria-hidden="true" className="text-zinc-600 shrink-0">
                             ·
                           </span>
-                          <span className="font-mono-tabular text-xs text-zinc-500 shrink-0">
+                          <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500 shrink-0">
                             {track.bpm} BPM
+                          </span>
+                          <span aria-hidden="true" className="sm:hidden text-zinc-600 shrink-0">
+                            ·
+                          </span>
+                          <span className="sm:hidden font-mono-tabular text-[11px] text-[#E5A93C] shrink-0">
+                            {track.hookStart}–{track.hookEnd}
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Right: VU Energy Bars + Hook Timestamp Window + Reorder + Skip [X] */}
-                    <div className="flex items-center gap-4 sm:gap-8 shrink-0">
+                    {/* Right: VU Energy Bars + Hook Timestamp Window (Desktop) + Reorder + Skip [X] */}
+                    <div className="flex items-center gap-2 sm:gap-8 shrink-0">
                       <div className="hidden sm:block">
                         <EnergyBars
                           energy={track.energy}
@@ -1685,8 +1745,8 @@ export default function App() {
                         />
                       </div>
 
-                      <div className="text-right w-20 sm:w-24">
-                        <div className="font-mono-tabular text-xs sm:text-sm font-medium text-[#F5F3EF]">
+                      <div className="hidden sm:block text-right w-24">
+                        <div className="font-mono-tabular text-sm font-medium text-[#F5F3EF]">
                           {track.hookStart} – {track.hookEnd}
                         </div>
                         <div className="text-[11px] font-mono-tabular text-zinc-500">
@@ -1699,7 +1759,7 @@ export default function App() {
                           type="button"
                           onClick={(e) => moveTrack(idx, -1, e)}
                           disabled={idx === 0}
-                          className="w-7 h-5 flex items-center justify-center rounded bg-white/[0.04] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
+                          className="w-7 h-5 flex items-center justify-center rounded bg-white/[0.05] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
                           title="Move track up"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
@@ -1708,7 +1768,7 @@ export default function App() {
                           type="button"
                           onClick={(e) => moveTrack(idx, 1, e)}
                           disabled={idx === playlist.length - 1}
-                          className="w-7 h-5 flex items-center justify-center rounded bg-white/[0.04] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
+                          className="w-7 h-5 flex items-center justify-center rounded bg-white/[0.05] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
                           title="Move track down"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
@@ -1720,7 +1780,7 @@ export default function App() {
                         onClick={(e) => handleRemoveTrack(track.id, idx, e)}
                         aria-label={`Remove ${track.title} from set`}
                         title="Skip / remove track from tonight's set"
-                        className="w-11 h-11 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
+                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
                       >
                         <X className="w-4 h-4" />
                       </button>
