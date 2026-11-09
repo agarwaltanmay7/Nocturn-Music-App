@@ -45,6 +45,7 @@ import { SignInModal } from './components/SignInModal';
 import { MobileInstallModal } from './components/MobileInstallModal';
 import { AcousticDeckVisualizer } from './components/AcousticDeckVisualizer';
 import { HookWaveformScrubber } from './components/HookWaveformScrubber';
+import { LiveMusicCrateBar } from './components/LiveMusicCrateBar';
 import { partySynth, PlaybackSource, prefetchTrackAudio, triggerHaptic } from './utils/audioSynth';
 import {
   ChameleonTheme,
@@ -402,6 +403,76 @@ export default function App() {
     setIsApprovedAndPlaying(true);
     setIsPlaying(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Add a live Apple Music track from Search or Trending Radar into Tonight's Set
+  const handleAddTrackToSet = (track: SongTrack, playImmediately: boolean) => {
+    partySynth.unlockMobileAudio();
+
+    setPlaylist((prev) => {
+      const existingIdx = prev.findIndex(
+        (t) =>
+          t.id === track.id ||
+          (t.title.toLowerCase() === track.title.toLowerCase() &&
+            t.artists.toLowerCase() === track.artists.toLowerCase())
+      );
+
+      if (playImmediately) {
+        if (existingIdx !== -1) {
+          const copy = [...prev];
+          const [found] = copy.splice(existingIdx, 1);
+          return [found, ...copy];
+        }
+        return [track, ...prev];
+      } else {
+        if (existingIdx !== -1) return prev;
+        const insertAt = Math.min(prev.length, currentTrackIndex + 1);
+        const copy = [...prev];
+        copy.splice(insertAt, 0, track);
+        return copy;
+      }
+    });
+
+    setPoolStats((prev) => ({
+      totalPoolSongs: prev.totalPoolSongs + 1,
+      totalPoolMinutes: prev.totalPoolMinutes + 1,
+    }));
+
+    if (playImmediately) {
+      setStep('playlist');
+      setCurrentTrackIndex(0);
+      setHookElapsedSec(0);
+      setTransitionDirection(1);
+      setTransitionCount((c) => c + 1);
+      setLastActionLabel('LIVE DROP · PLAYING HOOK');
+      setIsApprovedAndPlaying(true);
+      setIsPlaying(true);
+    } else {
+      setLastActionLabel('QUEUED NEXT IN SET');
+      setTransitionCount((c) => c + 1);
+    }
+  };
+
+  // Auto-blend newly synced trending Apple Music hits into Tonight's Set
+  const handleBlendTrendingBatch = (newTracks: SongTrack[]) => {
+    if (newTracks.length === 0) return;
+    setPlaylist((prev) => {
+      const existingKeys = new Set(
+        prev.map((t) => `${t.title.toLowerCase()}__${t.artists.toLowerCase()}`)
+      );
+      const uniqueIncoming = newTracks.filter(
+        (t) => !existingKeys.has(`${t.title.toLowerCase()}__${t.artists.toLowerCase()}`)
+      );
+      if (uniqueIncoming.length === 0) return prev;
+
+      // Interleave fresh drops after the first track so the active track isn't disrupted
+      const copy = [...prev];
+      uniqueIncoming.forEach((trk, i) => {
+        const pos = Math.min(copy.length, (i + 1) * 2);
+        copy.splice(pos, 0, trk);
+      });
+      return copy;
+    });
   };
 
   // Sync iOS Safari & Android Chrome Lock-Screen / Dynamic Island MediaSession
@@ -1655,6 +1726,17 @@ export default function App() {
               </motion.div>
             )}
 
+            {/* Live Apple Music Search & Auto-Sync Trending Crate */}
+            <LiveMusicCrateBar
+              selectedLanguages={selectedLanguages}
+              selectedGenres={selectedGenres}
+              nightPhase={nightPhase}
+              playlist={playlist}
+              chameleonTheme={chameleonTheme}
+              onAddTrackToSet={handleAddTrackToSet}
+              onBlendTrendingBatch={handleBlendTrendingBatch}
+            />
+
             {/* Track List Table (Optimized for Smartphone Readability & Touch Targets) */}
             <div className="mt-6 sm:mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
               {playlist.map((track, idx) => {
@@ -1724,6 +1806,16 @@ export default function App() {
                           <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500 shrink-0">
                             {track.bpm} BPM
                           </span>
+                          {track.isLiveDrop && (
+                            <>
+                              <span aria-hidden="true" className="text-zinc-600 shrink-0">
+                                ·
+                              </span>
+                              <span className="font-mono-tabular text-[10px] sm:text-[11px] text-emerald-400 shrink-0">
+                                {track.releaseYear ? `${track.releaseYear} DROP` : 'LIVE DROP'}
+                              </span>
+                            </>
+                          )}
                           <span aria-hidden="true" className="sm:hidden text-zinc-600 shrink-0">
                             ·
                           </span>
@@ -1943,6 +2035,7 @@ export default function App() {
           setStep(2);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onAddTrackToSet={handleAddTrackToSet}
       />
 
       <SignInModal

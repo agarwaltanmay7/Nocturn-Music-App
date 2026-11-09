@@ -103,6 +103,23 @@ export async function fetchTrackAudioPreview(
   }
 }
 
+export function seedTrackAudioCache(
+  title: string,
+  artists: string,
+  previewUrl: string | null,
+  artworkUrl: string | null,
+  collectionName?: string
+): void {
+  if (!previewUrl) return;
+  const cacheKey = `${title}__${artists}`;
+  previewCache.set(cacheKey, {
+    previewUrl,
+    artworkUrl,
+    appleTrackName: title,
+    appleCollectionName: collectionName,
+  });
+}
+
 export function prefetchTrackAudio(title: string, artists: string): void {
   fetchTrackAudioPreview(title, artists).catch(() => {
     // ignore background prefetch errors

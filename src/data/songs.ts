@@ -46,6 +46,10 @@ export interface SongTrack {
   youtubeId: string;
   bpm: number;
   nightPhases: NightPhaseId[];
+  previewUrl?: string;
+  artworkUrl?: string;
+  releaseYear?: string;
+  isLiveDrop?: boolean;
 }
 
 export const LANGUAGES: LanguageConfig[] = [
