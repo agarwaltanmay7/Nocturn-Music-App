@@ -12,23 +12,33 @@
 
   html {
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
   }
 
-  html, body {
+  body {
     font-family: var(--font-sans);
     background-color: #070709;
     color: #F5F3EF;
-    overflow-x: hidden;
+    overflow-x: clip;
+    width: 100%;
+    min-height: 100dvh;
     -webkit-tap-highlight-color: transparent;
-    -webkit-touch-callout: none;
-    overscroll-behavior-y: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   button, a, [role="button"] {
     touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Prevent iOS Safari auto-zoom on input focus by ensuring >= 16px on mobile screens */
+  @media (max-width: 639px) {
+    input, select, textarea {
+      font-size: 16px !important;
+    }
   }
 }
 
@@ -64,7 +74,7 @@
 
 /* iPhone & Android Safe Area Inset Utilities */
 .pb-safe {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  padding-bottom: max(0.85rem, env(safe-area-inset-bottom, 0px));
 }
 
 .pb-safe-bar {

@@ -58,7 +58,7 @@ export const AcousticDeckVisualizer: React.FC<AcousticDeckVisualizerProps> = ({
 
   return (
     <div
-      className="w-full lg:w-[390px] rounded-xl bg-[#070709] border p-3.5 sm:p-4 flex flex-col justify-between shrink-0 select-none relative overflow-hidden transition-all duration-700"
+      className="w-full lg:w-[390px] rounded-xl bg-[#070709] border p-2.5 sm:p-4 flex flex-col justify-between shrink-0 select-none relative overflow-hidden transition-all duration-700"
       style={{
         borderColor: isPlaying
           ? `rgba(${chameleonTheme.primaryRgb}, 0.34)`
@@ -113,9 +113,9 @@ export const AcousticDeckVisualizer: React.FC<AcousticDeckVisualizerProps> = ({
       </div>
 
       {/* Center Rotary Platter + Motorized Tonearm + 24-Band Acoustic Equalizer */}
-      <div className="my-3 sm:my-4 flex items-center gap-3.5 sm:gap-5 relative z-10">
+      <div className="my-2 sm:my-4 flex items-center gap-3 sm:gap-5 relative z-10">
         {/* Turntable Platter Well */}
-        <div className="relative w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center shrink-0">
+        <div className="relative w-16 h-16 sm:w-24 sm:h-24 flex items-center justify-center shrink-0">
           {/* Breathing Chameleon Halo Under the Vinyl Platter */}
           <motion.div
             animate={{
@@ -155,7 +155,7 @@ export const AcousticDeckVisualizer: React.FC<AcousticDeckVisualizerProps> = ({
               opacity: isPlaying ? 1 : 0.8,
             }}
             transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-            className="w-18 h-18 sm:w-22 sm:h-22 rounded-full bg-[#101219] border flex items-center justify-center relative overflow-hidden shadow-inner transition-colors duration-500"
+            className="w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-[#101219] border flex items-center justify-center relative overflow-hidden shadow-inner transition-colors duration-500"
             style={{
               borderColor: isPlaying
                 ? `rgba(${chameleonTheme.primaryRgb}, 0.7)`
@@ -198,9 +198,9 @@ export const AcousticDeckVisualizer: React.FC<AcousticDeckVisualizerProps> = ({
             </AnimatePresence>
 
             {/* Vinyl Grooves & Spindle Center Cap */}
-            <div className="pointer-events-none absolute inset-2 rounded-full border border-white/10" />
+            <div className="pointer-events-none absolute inset-1.5 sm:inset-2 rounded-full border border-white/10" />
             <div
-              className="pointer-events-none absolute w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#070709] border flex items-center justify-center shadow-md transition-colors duration-700"
+              className="pointer-events-none absolute w-4 h-4 sm:w-6 sm:h-6 rounded-full bg-[#070709] border flex items-center justify-center shadow-md transition-colors duration-700"
               style={{ borderColor: chameleonTheme.primaryHex }}
             >
               <motion.div
@@ -228,20 +228,20 @@ export const AcousticDeckVisualizer: React.FC<AcousticDeckVisualizerProps> = ({
               mass: 0.8,
             }}
             style={{ transformOrigin: '85% 15%' }}
-            className="pointer-events-none absolute -top-1 -right-1 w-9 h-14 sm:w-10 sm:h-16 z-20"
+            className="pointer-events-none absolute -top-1 -right-1 w-8 h-12 sm:w-10 sm:h-16 z-20"
           >
             {/* Tonearm Pivot Base */}
-            <div className="absolute top-1 right-1 w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-zinc-700 border border-white/30" />
+            <div className="absolute top-1 right-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded-full bg-zinc-700 border border-white/30" />
             {/* Tonearm Shaft */}
             <div
-              className="absolute top-3 right-2.5 w-[2px] h-9 sm:h-11 rounded-full origin-top -rotate-12 transition-colors duration-700"
+              className="absolute top-2.5 sm:top-3 right-2 sm:right-2.5 w-[2px] h-7 sm:h-11 rounded-full origin-top -rotate-12 transition-colors duration-700"
               style={{
                 background: `linear-gradient(to bottom, #d4d4d8, ${chameleonTheme.primaryHex})`,
               }}
             />
             {/* Cartridge Stylus Head */}
             <div
-              className="absolute bottom-1.5 right-3.5 sm:right-4 w-2 h-2.5 rounded-xs transition-all duration-700"
+              className="absolute bottom-1 sm:bottom-1.5 right-3 sm:right-4 w-2 h-2 rounded-xs transition-all duration-700"
               style={{
                 backgroundColor: chameleonTheme.primaryHex,
                 boxShadow: `0 0 10px rgba(${chameleonTheme.primaryRgb}, 0.85)`,
@@ -252,7 +252,7 @@ export const AcousticDeckVisualizer: React.FC<AcousticDeckVisualizerProps> = ({
 
         {/* 24-Band Live Spectrum Visualizer using compositor-only scaleY with spring physics */}
         <div
-          className="flex-1 h-18 sm:h-22 flex items-end justify-between gap-[2px] sm:gap-[3px] px-2 sm:px-2.5 py-2 rounded-lg bg-[#0C0D12] border relative overflow-hidden transition-colors duration-700"
+          className="flex-1 h-14 sm:h-20 flex items-end justify-between gap-[1.5px] sm:gap-[3px] px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-lg bg-[#0C0D12] border relative overflow-hidden transition-colors duration-700"
           style={{
             borderColor: isPlaying
               ? `rgba(${chameleonTheme.primaryRgb}, 0.2)`
@@ -284,7 +284,7 @@ export const AcousticDeckVisualizer: React.FC<AcousticDeckVisualizerProps> = ({
                     ? `0 0 8px rgba(${chameleonTheme.primaryRgb}, 0.55)`
                     : 'none',
               }}
-              className="flex-1 min-w-[2px] h-full rounded-full transition-colors duration-500"
+              className="flex-1 min-w-0 h-full rounded-full transition-colors duration-500"
             />
           ))}
         </div>

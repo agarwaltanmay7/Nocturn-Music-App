@@ -1439,55 +1439,55 @@ export default function App() {
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-[1280px] mx-auto px-4 sm:px-10 py-6 sm:py-10 pb-20"
+            className="max-w-[1280px] mx-auto px-3.5 sm:px-10 py-4 sm:py-10 pb-24"
           >
             {/* Top Sub-bar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/[0.07]">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 pb-3.5 sm:pb-6 border-b border-white/[0.07]">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="text-[11px] sm:text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
               >
                 <Sliders className="w-3.5 h-3.5 text-[#E5A93C]" />
-                <span>← Change Room Answers</span>
+                <span>← Change Room</span>
               </button>
 
-              <div className="flex items-center gap-3 text-xs font-mono-tabular text-zinc-400">
-                <span>{selectedLanguages.map((l) => l.toUpperCase()).join(' / ')}</span>
+              <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-mono-tabular text-zinc-400 truncate">
+                <span className="truncate">{selectedLanguages.map((l) => l.toUpperCase()).join('/')}</span>
                 <span>·</span>
-                <span className="text-[#E5A93C]">{activePhaseLabel}</span>
+                <span className="text-[#E5A93C] shrink-0">{activePhaseLabel}</span>
                 <span>·</span>
-                <span>{activeCrowdLabel} GUESTS</span>
+                <span className="shrink-0">{activeCrowdLabel}</span>
               </div>
             </div>
 
             {/* Set Header & Action Toolbar */}
-            <div className="mt-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="mt-4 sm:mt-8 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 sm:gap-6">
               <div>
-                <p className="text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
+                <p className="text-[10px] sm:text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
                   CURATED HOOK SEQUENCE · READY FOR APPROVAL
                 </p>
                 <h1
-                  className="font-display font-extrabold text-[#F5F3EF] tracking-tight mt-1"
-                  style={{ fontSize: 'clamp(2.25rem, 4.5vw, 3.75rem)' }}
+                  className="font-display font-extrabold text-[#F5F3EF] tracking-tight mt-0.5 sm:mt-1"
+                  style={{ fontSize: 'clamp(1.85rem, 4.5vw, 3.75rem)' }}
                 >
                   Tonight&apos;s Set
                 </h1>
-                <p className="text-zinc-400 text-sm sm:text-base mt-2 font-mono-tabular">
-                  {poolStats.totalPoolSongs} songs · about {poolStats.totalPoolMinutes} minutes with the hook cuts · Zero-intro transitions
+                <p className="text-zinc-400 text-xs sm:text-base mt-1 sm:mt-2 font-mono-tabular">
+                  {poolStats.totalPoolSongs} songs · ~{poolStats.totalPoolMinutes} mins with hook cuts
                 </p>
               </div>
 
-              {/* Interactive Controls: BPM Flow Sort, Transition Map, Shuffle, Skip, Restore */}
-              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+              {/* Interactive Controls: Single-row horizontal scroll on Smartphones, Wrap on Desktop */}
+              <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar pb-1 sm:pb-0 sm:flex-wrap shrink-0 max-w-full">
                 <button
                   type="button"
                   onClick={handleOptimizeBpmOrder}
-                  className="px-3.5 sm:px-4 py-2.5 rounded-xl border border-[#E5A93C]/40 hover:border-[#E5A93C] bg-[#12141E] text-xs font-semibold uppercase tracking-wider text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border border-[#E5A93C]/40 hover:border-[#E5A93C] bg-[#12141E] text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#E5A93C] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title="Reorder tracks by harmonic BPM proximity for seamless beatmatched transitions"
                 >
                   <Sliders className="w-3.5 h-3.5" />
-                  <span>BPM Flow Sort</span>
+                  <span>BPM Sort</span>
                 </button>
 
                 <button
@@ -1496,53 +1496,54 @@ export default function App() {
                     triggerHaptic(8);
                     setShowTransitions((v) => !v);
                   }}
-                  className={`px-3.5 sm:px-4 py-2.5 rounded-xl border text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     showTransitions
                       ? 'border-white/20 bg-white/[0.06] text-[#F5F3EF]'
                       : 'border-white/10 bg-[#0E1016] text-zinc-400 hover:text-white'
                   }`}
                 >
-                  <span>Transitions: {showTransitions ? 'ON' : 'OFF'}</span>
+                  <span>Mix Map: {showTransitions ? 'ON' : 'OFF'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleShufflePlaylist}
-                  className="px-4 py-2.5 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Shuffle className="w-4 h-4" />
-                  <span>Shuffle Set</span>
+                  <Shuffle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Shuffle</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleSkipNext}
-                  className="px-4 py-2.5 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <SkipForward className="w-4 h-4" />
-                  <span>Skip Track</span>
+                  <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Skip</span>
                 </button>
 
                 {skippedTracks.length > 0 && (
                   <button
                     type="button"
                     onClick={handleRestoreSkipped}
-                    className="px-4 py-2.5 rounded-xl border border-white/10 hover:border-white/30 bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-zinc-400 hover:text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border border-white/10 hover:border-white/30 bg-[#0E1016] text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-zinc-400 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Undo Skip ({skippedTracks.length})</span>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Undo ({skippedTracks.length})</span>
                   </button>
                 )}
               </div>
             </div>
 
             {/* Interactive Night Phase Quick-Switch Bar */}
-            <div className="mt-6 flex items-center gap-1.5 p-1.5 bg-[#0D0E13] border border-white/[0.06] rounded-xl w-fit max-w-full overflow-x-auto">
+            <div className="mt-3.5 sm:mt-6 flex items-center gap-1.5 p-1 sm:p-1.5 bg-[#0D0E13] border border-white/[0.06] rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
               {NIGHT_PHASES.map((phase) => (
                 <button
                   key={phase.id}
                   type="button"
                   onClick={() => {
+                    triggerHaptic(8);
                     setNightPhase(phase.id);
                     const updated = generatePartySet(
                       selectedLanguages,
@@ -1557,7 +1558,7 @@ export default function App() {
                     });
                     setCurrentTrackIndex(0);
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     nightPhase === phase.id
                       ? 'bg-[#E5A93C] text-[#070709] font-semibold'
                       : 'text-zinc-400 hover:text-white'
@@ -1571,12 +1572,12 @@ export default function App() {
             {/* LIVE MASTER HOOK CONSOLE (Supports Swipe Left/Right on iPhone & Android + Chameleon Room Glow) */}
             {isApprovedAndPlaying && currentTrack && (
               <motion.div
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                 onTouchStart={handleDeckTouchStart}
                 onTouchEnd={handleDeckTouchEnd}
-                className="mt-8 rounded-2xl border bg-[#0E1016] p-5 sm:p-7 relative overflow-hidden transition-all duration-700"
+                className="mt-4 sm:mt-8 rounded-2xl border bg-[#0E1016] p-3.5 sm:p-7 relative overflow-hidden transition-all duration-700"
                 style={{
                   borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.45)`,
                   boxShadow: isPlaying
@@ -1608,54 +1609,43 @@ export default function App() {
                   />
                 </AnimatePresence>
 
-                <div className="flex flex-col lg:flex-row gap-6 items-stretch lg:items-center justify-between relative z-10">
+                <div className="flex flex-col lg:flex-row gap-4 sm:gap-6 items-stretch lg:items-center justify-between relative z-10">
                   {/* Left: Active Track Telemetry & Controls */}
                   <div className="flex-1 min-w-0">
                     <div
-                      className="flex flex-wrap items-center gap-2.5 text-xs font-mono-tabular uppercase tracking-wider transition-colors duration-700"
+                      className="flex items-center gap-1.5 sm:gap-2.5 text-[10px] sm:text-xs font-mono-tabular uppercase tracking-wider truncate transition-colors duration-700"
                       style={{ color: chameleonTheme.primaryHex }}
                     >
-                      <Disc3 className={`w-4 h-4 ${isPlaying ? 'animate-spin' : ''}`} />
+                      <Disc3 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isPlaying ? 'animate-spin' : ''}`} />
                       <AnimatePresence mode="wait">
                         <motion.span
                           key={`action-${transitionCount}`}
-                          initial={{ opacity: 0, y: -6 }}
+                          initial={{ opacity: 0, y: -5 }}
                           animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 6 }}
+                          exit={{ opacity: 0, y: 5 }}
                           transition={{ duration: 0.16 }}
+                          className="truncate"
                         >
                           {lastActionLabel}
                         </motion.span>
                       </AnimatePresence>
-                      <span>·</span>
-                      <span>
-                        TRACK {String(currentTrackIndex + 1).padStart(2, '0')} OF{' '}
-                        {String(playlist.length).padStart(2, '0')}
+                      <span className="shrink-0">·</span>
+                      <span className="shrink-0">
+                        #{String(currentTrackIndex + 1).padStart(2, '0')}/{String(playlist.length).padStart(2, '0')}
                       </span>
-                      <span>·</span>
-                      <span>{currentTrack.bpm} BPM</span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1.5 text-zinc-300">
-                        <span
-                          className="w-2 h-2 rounded-full transition-colors duration-700"
-                          style={{
-                            backgroundColor: chameleonTheme.primaryHex,
-                            boxShadow: `0 0 8px rgba(${chameleonTheme.primaryRgb}, 0.9)`,
-                          }}
-                        />
-                        {chameleonTheme.primaryHex}
-                      </span>
+                      <span className="shrink-0">·</span>
+                      <span className="shrink-0">{currentTrack.bpm} BPM</span>
                     </div>
 
                     {/* Directional Animated Track Title & Artist on Track Change */}
-                    <div className="overflow-hidden mt-2">
+                    <div className="overflow-hidden mt-1.5 sm:mt-2">
                       <AnimatePresence mode="wait" custom={transitionDirection}>
                         <motion.div
                           key={currentTrack.id}
                           initial={{
                             opacity: 0,
-                            x: transitionDirection * 42,
-                            scale: 0.97,
+                            x: transitionDirection * 32,
+                            scale: 0.98,
                           }}
                           animate={{
                             opacity: 1,
@@ -1664,18 +1654,18 @@ export default function App() {
                           }}
                           exit={{
                             opacity: 0,
-                            x: transitionDirection * -42,
-                            scale: 0.97,
+                            x: transitionDirection * -32,
+                            scale: 0.98,
                           }}
                           transition={{
-                            duration: 0.24,
+                            duration: 0.22,
                             ease: [0.16, 1, 0.3, 1],
                           }}
                         >
-                          <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-[#F5F3EF] tracking-tight truncate">
+                          <h2 className="font-display text-xl sm:text-4xl font-extrabold text-[#F5F3EF] tracking-tight truncate">
                             {currentTrack.title}
                           </h2>
-                          <p className="text-zinc-400 text-sm sm:text-base truncate mt-0.5">
+                          <p className="text-zinc-400 text-xs sm:text-base truncate mt-0.5">
                             {currentTrack.artists}
                           </p>
                         </motion.div>
@@ -1706,20 +1696,20 @@ export default function App() {
                       }}
                     />
 
-                    {/* Deck Transport Buttons with Smartphone & Desktop Ergonomics */}
-                    <div className="mt-5 sm:mt-6 flex flex-wrap items-center gap-2 sm:gap-3">
+                    {/* Deck Transport Buttons (Single Ergonomic Row on Smartphones) */}
+                    <div className="mt-3.5 sm:mt-6 flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto no-scrollbar">
                       <motion.button
                         whileTap={{ scale: 0.9, x: -3 }}
                         type="button"
                         onClick={handleSkipPrev}
-                        className="w-11 h-11 sm:w-10 sm:h-10 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer shrink-0"
+                        className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer shrink-0"
                         aria-label="Previous track"
                       >
                         <SkipBack className="w-4 h-4" />
                       </motion.button>
 
                       <motion.button
-                        whileTap={{ scale: 0.93 }}
+                        whileTap={{ scale: 0.94 }}
                         type="button"
                         onClick={handleTogglePlayPause}
                         style={{
@@ -1728,7 +1718,7 @@ export default function App() {
                             ? `0 0 24px rgba(${chameleonTheme.primaryRgb}, 0.4)`
                             : 'none',
                         }}
-                        className="relative flex-1 sm:flex-initial justify-center px-5 sm:px-6 h-11 sm:h-10 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 hover:brightness-110 transition-all duration-500 cursor-pointer whitespace-nowrap overflow-hidden"
+                        className="relative flex-1 sm:flex-initial justify-center px-4 sm:px-6 h-10 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 sm:gap-2 hover:brightness-110 transition-all duration-500 cursor-pointer whitespace-nowrap overflow-hidden shrink-0"
                       >
                         <AnimatePresence mode="wait">
                           <motion.span
@@ -1737,15 +1727,17 @@ export default function App() {
                             animate={{ opacity: 1, scale: 1, rotate: 0 }}
                             exit={{ opacity: 0, scale: 0.65, rotate: 25 }}
                             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                            className="inline-flex items-center gap-2"
+                            className="inline-flex items-center gap-1.5"
                           >
                             {isPlaying ? (
                               <>
-                                <Pause className="w-4 h-4 fill-[#070709]" /> Pause Deck
+                                <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-[#070709]" />
+                                <span>Pause</span>
                               </>
                             ) : (
                               <>
-                                <Play className="w-4 h-4 fill-[#070709]" /> Play Hook
+                                <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-[#070709]" />
+                                <span>Play Hook</span>
                               </>
                             )}
                           </motion.span>
@@ -1756,57 +1748,47 @@ export default function App() {
                         whileTap={{ scale: 0.93, x: 3 }}
                         type="button"
                         onClick={handleSkipNext}
-                        className="px-3.5 sm:px-4 h-11 sm:h-10 rounded-xl border border-white/15 hover:border-[#E5A93C] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        className="px-3 sm:px-4 h-10 rounded-xl border border-white/15 hover:border-[#E5A93C] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <span className="sm:hidden">Skip</span>
-                        <span className="hidden sm:inline">Skip to Next Hook</span>
-                        <SkipForward className="w-4 h-4" />
+                        <span className="hidden sm:inline">Next Hook</span>
+                        <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       </motion.button>
 
-                      <motion.button
-                        whileTap={{ scale: 0.93, rotate: 4 }}
+                      <button
                         type="button"
-                        onClick={handleShufflePlaylist}
-                        className="px-3.5 sm:px-4 h-10 rounded-xl border border-white/10 hover:border-white/30 text-xs font-semibold uppercase tracking-wider text-zinc-300 hover:text-white inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        onClick={() => {
+                          triggerHaptic(8);
+                          setAudioMode((m) => (m === 'stream' ? 'synth' : 'stream'));
+                        }}
+                        className="px-2.5 sm:px-3.5 h-10 rounded-xl border border-white/10 hover:border-white/25 text-[10px] sm:text-xs font-mono-tabular uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                        title="Switch between Apple Music 256kbps AAC Hook Stream and Offline Club Synthesizer"
                       >
-                        <Shuffle className="w-3.5 h-3.5" />
-                        <span>Shuffle</span>
-                      </motion.button>
+                        {audioMode === 'stream' ? (
+                          <>
+                            <Headphones className="w-3.5 h-3.5 text-[#E5A93C]" />
+                            <span>AAC</span>
+                          </>
+                        ) : (
+                          <>
+                            <Radio className="w-3.5 h-3.5 text-[#E5A93C]" />
+                            <span>Synth</span>
+                          </>
+                        )}
+                      </button>
 
-                      <div className="ml-auto flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAudioMode((m) => (m === 'stream' ? 'synth' : 'stream'))
-                          }
-                          className="px-3 sm:px-3.5 h-10 rounded-xl border border-white/10 hover:border-white/25 text-[11px] sm:text-xs font-mono-tabular uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                          title="Switch between Apple Music 256kbps AAC Hook Stream and Offline Club Synthesizer"
-                        >
-                          {audioMode === 'stream' ? (
-                            <>
-                              <Headphones className="w-3.5 h-3.5 text-[#E5A93C]" />{' '}
-                              <span className="hidden xs:inline">Apple</span> AAC
-                            </>
-                          ) : (
-                            <>
-                              <Radio className="w-3.5 h-3.5 text-[#E5A93C]" /> Synth
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setIsMuted((m) => !m)}
-                          className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/25 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer shrink-0"
-                          aria-label={isMuted ? 'Unmute' : 'Mute'}
-                        >
-                          {isMuted ? (
-                            <VolumeX className="w-4 h-4 text-amber-400" />
-                          ) : (
-                            <Volume2 className="w-4 h-4 text-[#E5A93C]" />
-                          )}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsMuted((m) => !m)}
+                        className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/25 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer shrink-0"
+                        aria-label={isMuted ? 'Unmute' : 'Mute'}
+                      >
+                        {isMuted ? (
+                          <VolumeX className="w-4 h-4 text-amber-400" />
+                        ) : (
+                          <Volume2 className="w-4 h-4 text-[#E5A93C]" />
+                        )}
+                      </button>
                     </div>
                   </div>
 
@@ -1840,162 +1822,165 @@ export default function App() {
               onBlendTrendingBatch={handleBlendTrendingBatch}
             />
 
-            {/* Track List Table (Optimized for Smartphone Readability & Touch Targets) */}
-            <div className="mt-6 sm:mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
+            {/* Track List Table (Native 60fps Smartphone Touch Scroll + Desktop Drag) */}
+            <div className="mt-4 sm:mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
               {playlist.map((track, idx) => {
                 const isCurrent = isApprovedAndPlaying && idx === currentTrackIndex;
                 const nextTrack = idx < playlist.length - 1 ? playlist[idx + 1] : null;
                 return (
                   <React.Fragment key={track.id}>
-                    <motion.div
-                      layout
-                    draggable
-                    onDragStart={() => setDraggedIdx(idx)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => {
-                      if (draggedIdx === null || draggedIdx === idx) return;
-                      const copy = [...playlist];
-                      const [moved] = copy.splice(draggedIdx, 1);
-                      copy.splice(idx, 0, moved);
-                      setPlaylist(copy);
-                      setDraggedIdx(null);
-                    }}
-                    onClick={() => {
-                      setTransitionDirection(idx >= currentTrackIndex ? 1 : -1);
-                      setTransitionCount((c) => c + 1);
-                      setLastActionLabel('TRACK SELECTED · HOOK DROPPED');
-                      setCurrentTrackIndex(idx);
-                      setIsApprovedAndPlaying(true);
-                      setIsPlaying(true);
-                    }}
-                    style={
-                      isCurrent
-                        ? {
-                            background: `linear-gradient(90deg, rgba(${chameleonTheme.primaryRgb}, 0.14) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.04) 60%, rgba(11, 12, 16, 0) 100%)`,
-                          }
-                        : undefined
-                    }
-                    className={`relative group px-3.5 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-4 transition-all duration-500 cursor-pointer ${
-                      isCurrent ? '' : 'hover:bg-white/[0.02]'
-                    }`}
-                  >
-                    {/* Left: Drag Handle (Desktop) + Index + Title & Unboxed Metadata */}
-                    <div className="flex items-center gap-2.5 sm:gap-5 min-w-0 flex-1">
-                      <div
-                        className="hidden sm:block text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0"
-                        title="Drag to reorder"
-                      >
-                        <GripVertical className="w-4 h-4" />
-                      </div>
-
-                      <span
-                        className="font-mono-tabular text-xs sm:text-sm font-semibold w-5 sm:w-6 shrink-0 transition-colors duration-500"
-                        style={{ color: isCurrent ? chameleonTheme.primaryHex : '#71717a' }}
-                      >
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-
-                      <div className="min-w-0 flex-1">
+                    <div
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (draggedIdx === null || draggedIdx === idx) return;
+                        const copy = [...playlist];
+                        const [moved] = copy.splice(draggedIdx, 1);
+                        copy.splice(idx, 0, moved);
+                        setPlaylist(copy);
+                        setDraggedIdx(null);
+                      }}
+                      onClick={() => {
+                        triggerHaptic(10);
+                        partySynth.unlockMobileAudio();
+                        setTransitionDirection(idx >= currentTrackIndex ? 1 : -1);
+                        setTransitionCount((c) => c + 1);
+                        setLastActionLabel('TRACK SELECTED · HOOK DROPPED');
+                        setCurrentTrackIndex(idx);
+                        setIsApprovedAndPlaying(true);
+                        setIsPlaying(true);
+                      }}
+                      style={
+                        isCurrent
+                          ? {
+                              background: `linear-gradient(90deg, rgba(${chameleonTheme.primaryRgb}, 0.14) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.04) 60%, rgba(11, 12, 16, 0) 100%)`,
+                            }
+                          : undefined
+                      }
+                      className={`relative group px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-4 transition-colors duration-300 cursor-pointer ${
+                        isCurrent ? '' : 'hover:bg-white/[0.02] active:bg-white/[0.04]'
+                      }`}
+                    >
+                      {/* Left: Drag Handle (Desktop only so touch scroll is never hijacked) + Index + Title & Metadata */}
+                      <div className="flex items-center gap-2.5 sm:gap-5 min-w-0 flex-1">
                         <div
-                          className="font-display text-base sm:text-xl font-bold tracking-tight truncate transition-colors duration-500"
-                          style={{ color: isCurrent ? chameleonTheme.primaryHex : '#F5F3EF' }}
+                          draggable
+                          onDragStart={() => setDraggedIdx(idx)}
+                          className="hidden sm:block text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0 cursor-grab active:cursor-grabbing"
+                          title="Drag to reorder"
                         >
-                          {track.title}
+                          <GripVertical className="w-4 h-4" />
                         </div>
-                        <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-zinc-400 truncate mt-0.5">
-                          <span className="truncate">{track.artists}</span>
-                          <span aria-hidden="true" className="text-zinc-600 shrink-0">
-                            ·
-                          </span>
-                          <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500 shrink-0">
-                            {track.bpm} BPM
-                          </span>
-                          {track.isLiveDrop && (
-                            <>
-                              <span aria-hidden="true" className="text-zinc-600 shrink-0">
-                                ·
-                              </span>
-                              <span className="font-mono-tabular text-[10px] sm:text-[11px] text-emerald-400 shrink-0">
-                                {track.releaseYear ? `${track.releaseYear} DROP` : 'LIVE DROP'}
-                              </span>
-                            </>
-                          )}
-                          <span aria-hidden="true" className="sm:hidden text-zinc-600 shrink-0">
-                            ·
-                          </span>
-                          <span className="sm:hidden font-mono-tabular text-[11px] text-[#E5A93C] shrink-0">
-                            {track.hookStart}–{track.hookEnd}
-                          </span>
+
+                        <span
+                          className="font-mono-tabular text-xs sm:text-sm font-semibold w-5 sm:w-6 shrink-0 transition-colors duration-500"
+                          style={{ color: isCurrent ? chameleonTheme.primaryHex : '#71717a' }}
+                        >
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className="font-display text-sm sm:text-xl font-bold tracking-tight truncate transition-colors duration-500"
+                            style={{ color: isCurrent ? chameleonTheme.primaryHex : '#F5F3EF' }}
+                          >
+                            {track.title}
+                          </div>
+                          <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-zinc-400 truncate mt-0.5">
+                            <span className="truncate">{track.artists}</span>
+                            <span aria-hidden="true" className="text-zinc-600 shrink-0">
+                              ·
+                            </span>
+                            <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500 shrink-0">
+                              {track.bpm} BPM
+                            </span>
+                            {track.isLiveDrop && (
+                              <>
+                                <span aria-hidden="true" className="text-zinc-600 shrink-0">
+                                  ·
+                                </span>
+                                <span className="font-mono-tabular text-[10px] sm:text-[11px] text-emerald-400 shrink-0">
+                                  {track.releaseYear ? `${track.releaseYear}` : 'NEW'}
+                                </span>
+                              </>
+                            )}
+                            <span aria-hidden="true" className="sm:hidden text-zinc-600 shrink-0">
+                              ·
+                            </span>
+                            <span className="sm:hidden font-mono-tabular text-[11px] text-[#E5A93C] shrink-0">
+                              {track.hookStart}–{track.hookEnd}
+                            </span>
+                          </div>
                         </div>
+                      </div>
+
+                      {/* Right: VU Energy Bars + Hook Timestamp Window (Desktop) + Reorder + Skip [X] */}
+                      <div className="flex items-center gap-1.5 sm:gap-8 shrink-0">
+                        <div className="hidden sm:block">
+                          <EnergyBars
+                            energy={track.energy}
+                            isPlaying={isCurrent && isPlaying}
+                            activeColor={chameleonTheme.primaryHex}
+                            activeRgb={chameleonTheme.primaryRgb}
+                          />
+                        </div>
+
+                        <div className="hidden sm:block text-right w-24">
+                          <div className="font-mono-tabular text-sm font-medium text-[#F5F3EF]">
+                            {track.hookStart} – {track.hookEnd}
+                          </div>
+                          <div className="text-[11px] font-mono-tabular text-zinc-500">
+                            {track.hookEndSec - track.hookStartSec}s hook
+                          </div>
+                        </div>
+
+                        <div className="flex items-center sm:flex-col gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            onClick={(e) => moveTrack(idx, -1, e)}
+                            disabled={idx === 0}
+                            className="w-8 h-8 sm:w-7 sm:h-5 flex items-center justify-center rounded-lg sm:rounded bg-white/[0.05] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
+                            title="Move track up"
+                            aria-label="Move track up"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => moveTrack(idx, 1, e)}
+                            disabled={idx === playlist.length - 1}
+                            className="w-8 h-8 sm:w-7 sm:h-5 flex items-center justify-center rounded-lg sm:rounded bg-white/[0.05] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
+                            title="Move track down"
+                            aria-label="Move track down"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => handleRemoveTrack(track.id, idx, e)}
+                          aria-label={`Remove ${track.title} from set`}
+                          title="Skip / remove track from tonight's set"
+                          className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
 
-                    {/* Right: VU Energy Bars + Hook Timestamp Window (Desktop) + Reorder + Skip [X] */}
-                    <div className="flex items-center gap-2 sm:gap-8 shrink-0">
-                      <div className="hidden sm:block">
-                        <EnergyBars
-                          energy={track.energy}
-                          isPlaying={isCurrent && isPlaying}
-                          activeColor={chameleonTheme.primaryHex}
-                          activeRgb={chameleonTheme.primaryRgb}
-                        />
-                      </div>
-
-                      <div className="hidden sm:block text-right w-24">
-                        <div className="font-mono-tabular text-sm font-medium text-[#F5F3EF]">
-                          {track.hookStart} – {track.hookEnd}
-                        </div>
-                        <div className="text-[11px] font-mono-tabular text-zinc-500">
-                          {track.hookEndSec - track.hookStartSec}s hook
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                        <button
-                          type="button"
-                          onClick={(e) => moveTrack(idx, -1, e)}
-                          disabled={idx === 0}
-                          className="w-7 h-5 flex items-center justify-center rounded bg-white/[0.05] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
-                          title="Move track up"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => moveTrack(idx, 1, e)}
-                          disabled={idx === playlist.length - 1}
-                          className="w-7 h-5 flex items-center justify-center rounded bg-white/[0.05] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
-                          title="Move track down"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => handleRemoveTrack(track.id, idx, e)}
-                        aria-label={`Remove ${track.title} from set`}
-                        title="Skip / remove track from tonight's set"
-                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </motion.div>
-
-                  {/* Visual Inter-Track Transition Preview Connector */}
-                  {showTransitions && nextTrack && (
-                    <TransitionPreviewConnector
-                      outgoingTrack={track}
-                      incomingTrack={nextTrack}
-                      outgoingIndex={idx}
-                      isActiveTransition={isCurrent}
-                      isAuditioningThisTransition={auditioningTransitionIdx === idx}
-                      chameleonTheme={chameleonTheme}
-                      onAuditionTransition={handleAuditionTransition}
-                    />
-                  )}
-                </React.Fragment>
+                    {/* Visual Inter-Track Transition Preview Connector */}
+                    {showTransitions && nextTrack && (
+                      <TransitionPreviewConnector
+                        outgoingTrack={track}
+                        incomingTrack={nextTrack}
+                        outgoingIndex={idx}
+                        isActiveTransition={isCurrent}
+                        isAuditioningThisTransition={auditioningTransitionIdx === idx}
+                        chameleonTheme={chameleonTheme}
+                        onAuditionTransition={handleAuditionTransition}
+                      />
+                    )}
+                  </React.Fragment>
                 );
               })}
             </div>

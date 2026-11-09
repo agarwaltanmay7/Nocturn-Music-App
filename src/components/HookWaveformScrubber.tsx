@@ -204,7 +204,7 @@ export const HookWaveformScrubber: React.FC<HookWaveformScrubberProps> = ({
             setHoverRatio(null);
           }
         }}
-        className="relative h-13 sm:h-14 w-full rounded-xl bg-[#070709] border border-white/[0.08] px-2 sm:px-2.5 py-2 flex items-center justify-between gap-[1.5px] sm:gap-[3px] cursor-ew-resize overflow-hidden group touch-none"
+        className="relative h-12 sm:h-14 w-full rounded-xl bg-[#070709] border border-white/[0.08] px-1.5 sm:px-2.5 py-2 flex items-center justify-between gap-[1px] sm:gap-[2.5px] cursor-ew-resize overflow-hidden group touch-none"
       >
         {/* Highlighted Hook Window Bracket Backdrop (Middle 40 Bars) */}
         <div
@@ -225,7 +225,7 @@ export const HookWaveformScrubber: React.FC<HookWaveformScrubberProps> = ({
             className="mx-auto font-semibold transition-colors duration-500 truncate"
             style={{ color: `rgba(${chameleonTheme.primaryRgb}, 0.9)` }}
           >
-            PEAK CHORUS HOOK · DRAG OR TAP TO SCRUB
+            PEAK CHORUS HOOK · TAP OR DRAG
           </span>
           <span className="text-zinc-600 hidden sm:inline">OUTRO CUT</span>
         </div>
@@ -282,7 +282,7 @@ export const HookWaveformScrubber: React.FC<HookWaveformScrubberProps> = ({
                 boxShadow: barShadow,
                 transformOrigin: 'center',
               }}
-              className="flex-1 min-w-[2px] h-7 sm:h-8 mt-2 rounded-full transition-colors duration-200"
+              className="flex-1 min-w-0 h-6 sm:h-8 mt-2 rounded-full transition-colors duration-200"
             />
           );
         })}

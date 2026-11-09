@@ -126,6 +126,10 @@ export function prefetchTrackAudio(title: string, artists: string): void {
   });
 }
 
+// 44-byte silent mono PCM WAV for synchronous iOS Safari & Android HTMLAudioElement gesture unlock
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 class AppleMusicHookEngine {
   private ctx: AudioContext | null = null;
   private audioEl: HTMLAudioElement | null = null;
@@ -160,12 +164,30 @@ class AppleMusicHookEngine {
   }
 
   public unlockMobileAudio() {
-    if (this.isUnlocked) return;
-    this.isUnlocked = true;
     try {
       this.ensureContext();
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume();
+      }
+      // Synchronously bless HTMLAudioElement on iOS Safari & Android Chrome
+      if (!this.isUnlocked && this.audioEl && !this.isPlaying) {
+        this.isUnlocked = true;
+        const el = this.audioEl;
+        if (!el.src) {
+          el.src = SILENT_WAV_DATA_URI;
+          const p = el.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              if (!this.isPlaying) {
+                el.pause();
+                el.currentTime = 0;
+              }
+            }).catch(() => {
+              // Will retry on next explicit play button tap
+              this.isUnlocked = false;
+            });
+          }
+        }
       }
     } catch {
       // ignore

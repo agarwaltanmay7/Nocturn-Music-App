@@ -172,7 +172,7 @@ export const TransitionPreviewConnector: React.FC<TransitionPreviewConnectorProp
 
   return (
     <div
-      className="relative bg-[#08090D] border-t border-white/[0.04] px-3.5 sm:px-6 py-2 transition-colors duration-300"
+      className="relative bg-[#08090D] border-t border-white/[0.04] px-3 sm:px-6 py-1.5 sm:py-2 transition-colors duration-300"
       style={
         isActiveTransition || isAuditioningThisTransition
           ? {
@@ -189,11 +189,11 @@ export const TransitionPreviewConnector: React.FC<TransitionPreviewConnectorProp
             triggerHaptic(8);
             setIsExpanded((v) => !v);
           }}
-          className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1 text-left group cursor-pointer py-0.5"
+          className="flex items-center gap-2 sm:gap-3.5 min-w-0 flex-1 text-left group cursor-pointer py-0.5"
         >
           {/* Mini Dual-Slope Crossfade SVG */}
           <div
-            className="w-12 sm:w-16 h-6 rounded-md bg-[#0E1017] border border-white/[0.08] px-1 flex items-center justify-center shrink-0 overflow-hidden"
+            className="w-10 sm:w-16 h-5 sm:h-6 rounded-md bg-[#0E1017] border border-white/[0.08] px-1 flex items-center justify-center shrink-0 overflow-hidden"
             title={`${analysis.techniqueName} (${analysis.overlapSeconds.toFixed(1)}s overlap)`}
           >
             <svg viewBox="0 0 64 24" className="w-full h-full overflow-visible">
@@ -233,8 +233,8 @@ export const TransitionPreviewConnector: React.FC<TransitionPreviewConnectorProp
             </svg>
           </div>
 
-          {/* Unboxed Studio Telemetry (Zero-Pill Discipline) */}
-          <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs font-mono-tabular">
+          {/* Unboxed Studio Telemetry (Single-line on smartphones, Zero-Pill Discipline) */}
+          <div className="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-mono-tabular truncate">
             <span
               className="font-semibold tracking-wide truncate"
               style={{ color: analysis.accentHex }}
@@ -243,30 +243,35 @@ export const TransitionPreviewConnector: React.FC<TransitionPreviewConnectorProp
               <span className="hidden sm:inline">{analysis.techniqueName}</span>
             </span>
 
-            <span className="text-zinc-600" aria-hidden="true">
+            <span className="text-zinc-600 shrink-0" aria-hidden="true">
               ·
             </span>
 
             <span className="text-[#F5F3EF] font-medium shrink-0">
-              {analysis.overlapSeconds.toFixed(1)}s overlap
+              {analysis.overlapSeconds.toFixed(1)}s
+              <span className="hidden sm:inline"> overlap</span>
             </span>
 
-            <span className="text-zinc-600" aria-hidden="true">
+            <span className="text-zinc-600 shrink-0" aria-hidden="true">
               ·
             </span>
 
             <span className="text-zinc-400 shrink-0">
-              {outgoingTrack.bpm}→{incomingTrack.bpm} BPM{' '}
-              <span className="text-zinc-500">
-                ({analysis.signedDelta === 0 ? 'Δ 0' : `Δ ${analysis.signedDelta > 0 ? '+' : ''}${analysis.signedDelta}`})
+              <span className="hidden sm:inline">
+                {outgoingTrack.bpm}→{incomingTrack.bpm} BPM{' '}
+              </span>
+              <span className="text-zinc-400 sm:text-zinc-500">
+                {analysis.signedDelta === 0
+                  ? 'Δ 0 BPM'
+                  : `Δ ${analysis.signedDelta > 0 ? '+' : ''}${analysis.signedDelta} BPM`}
               </span>
             </span>
 
-            <span className="hidden md:inline text-zinc-600" aria-hidden="true">
+            <span className="hidden md:inline text-zinc-600 shrink-0" aria-hidden="true">
               ·
             </span>
 
-            <span className="hidden md:inline text-zinc-400">
+            <span className="hidden md:inline text-zinc-400 shrink-0">
               {analysis.compatibilityLabel}
             </span>
           </div>
@@ -286,7 +291,7 @@ export const TransitionPreviewConnector: React.FC<TransitionPreviewConnectorProp
             triggerHaptic(12);
             onAuditionTransition(outgoingIndex, analysis.overlapSeconds);
           }}
-          className={`min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg border text-[10px] sm:text-[11px] font-mono-tabular uppercase tracking-wider inline-flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+          className={`min-h-[30px] sm:min-h-[32px] px-2 sm:px-3 py-1 rounded-lg border text-[10px] sm:text-[11px] font-mono-tabular uppercase tracking-wider inline-flex items-center gap-1 shrink-0 transition-all cursor-pointer ${
             isAuditioningThisTransition
               ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709] font-bold shadow-[0_0_16px_rgba(229,169,60,0.4)]'
               : 'border-white/10 hover:border-[#E5A93C]/60 bg-white/[0.03] text-zinc-300 hover:text-[#E5A93C]'
@@ -298,7 +303,7 @@ export const TransitionPreviewConnector: React.FC<TransitionPreviewConnectorProp
               isAuditioningThisTransition ? 'fill-[#070709]' : 'fill-current'
             }`}
           />
-          <span>{isAuditioningThisTransition ? 'Blending...' : 'Test Mix'}</span>
+          <span>{isAuditioningThisTransition ? 'Mixing' : 'Mix'}</span>
         </button>
       </div>
 

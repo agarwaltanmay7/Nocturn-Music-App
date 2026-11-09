@@ -52,7 +52,10 @@ export const LiveMusicCrateBar: React.FC<LiveMusicCrateBarProps> = ({
   const [searchResults, setSearchResults] = useState<SongTrack[]>([]);
   const [trendingDrops, setTrendingDrops] = useState<SongTrack[]>([]);
   const [isLoadingTrending, setIsLoadingTrending] = useState(false);
-  const [showTrendingRadar, setShowTrendingRadar] = useState(true);
+  // Default collapsed on mobile screens (< 640px) so the tracklist stays immediately visible above the fold
+  const [showTrendingRadar, setShowTrendingRadar] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : false
+  );
   const [autoBlendEnabled, setAutoBlendEnabled] = useState(true);
   const [recentlyAddedIds, setRecentlyAddedIds] = useState<Set<string>>(new Set());
 
@@ -124,37 +127,37 @@ export const LiveMusicCrateBar: React.FC<LiveMusicCrateBarProps> = ({
   };
 
   return (
-    <div className="mt-6 sm:mt-8 rounded-2xl border border-white/[0.08] bg-[#0B0D13] p-4 sm:p-6 transition-all duration-500">
+    <div className="mt-4 sm:mt-8 rounded-2xl border border-white/[0.08] bg-[#0B0D13] p-3.5 sm:p-6 transition-all duration-500">
       {/* Top Row: Live Apple Music Search Input + Auto-Sync Status */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>LIVE APPLE MUSIC CRATE · 100M+ SONGS</span>
             </div>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
+            <p className="hidden sm:block text-xs sm:text-sm text-zinc-400 mt-0.5">
               Search any song in the world to drop its 256kbps hook, or sync trending releases.
             </p>
           </div>
         </div>
 
-        {/* Search Input Box */}
+        {/* Search Input Box (16px on mobile to prevent iOS Safari zoom) */}
         <div className="relative flex-1 max-w-xl">
           <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search any song, artist, or movie (e.g. Aayi Nai, Karan Aujla, Weeknd)..."
-            className="w-full min-h-[44px] bg-[#12151F] border border-white/[0.1] focus:border-[#E5A93C] rounded-xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-[#F5F3EF] placeholder:text-zinc-500 focus:outline-none transition-colors"
+            placeholder="Search any song or artist to add..."
+            className="w-full min-h-[44px] bg-[#12151F] border border-white/[0.1] focus:border-[#E5A93C] rounded-xl pl-10 pr-10 py-2 text-base sm:text-sm text-[#F5F3EF] placeholder:text-zinc-500 focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
-              className="w-8 h-8 rounded-lg text-zinc-400 hover:text-white flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -163,10 +166,10 @@ export const LiveMusicCrateBar: React.FC<LiveMusicCrateBarProps> = ({
       </div>
 
       {/* Quick Search Suggestions & Trending Controls Bar */}
-      <div className="mt-3.5 pt-3.5 border-t border-white/[0.05] flex flex-wrap items-center justify-between gap-2.5">
+      <div className="mt-2.5 sm:mt-3.5 pt-2.5 sm:pt-3.5 border-t border-white/[0.05] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5">
-          <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-zinc-500 shrink-0 mr-1">
-            Hot Search:
+          <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-zinc-500 shrink-0 mr-0.5">
+            Try:
           </span>
           {QUICK_SEARCH_SEEDS.map((seed) => (
             <button
@@ -187,7 +190,7 @@ export const LiveMusicCrateBar: React.FC<LiveMusicCrateBarProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 ml-auto">
+        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-between sm:justify-end sm:ml-auto">
           <button
             type="button"
             onClick={() => {
@@ -209,7 +212,7 @@ export const LiveMusicCrateBar: React.FC<LiveMusicCrateBarProps> = ({
             className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#161925] border border-[#E5A93C]/40 hover:border-[#E5A93C] text-[11px] font-mono-tabular uppercase tracking-wider text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTrending ? 'animate-spin' : ''}`} />
-            <span>Sync &amp; Blend New Hits</span>
+            <span>Sync New Hits</span>
           </button>
         </div>
       </div>
