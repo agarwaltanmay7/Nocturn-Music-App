@@ -1553,11 +1553,28 @@ export default function App() {
               </div>
             </div>
 
+            {/* Prominent Top "Approve & Play Tonight's Set" Primary Action Banner */}
+            {!isApprovedAndPlaying && (
+              <div className="mt-4 sm:mt-6">
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  type="button"
+                  onClick={handleApproveAndPlay}
+                  className="w-full min-h-[52px] py-3.5 sm:py-4.5 px-6 sm:px-8 rounded-2xl bg-[#E5A93C] text-[#070709] font-display text-base sm:text-xl font-extrabold uppercase tracking-wider hover:brightness-110 transition-all duration-150 cursor-pointer shadow-[0_15px_50px_rgba(229,169,60,0.35)] flex items-center justify-center gap-3"
+                >
+                  <Play className="w-5 h-5 fill-[#070709]" />
+                  <span>Approve &amp; Play Tonight&apos;s Set</span>
+                </motion.button>
+              </div>
+            )}
+
             {/* Set Header & Action Toolbar */}
-            <div className="mt-4 sm:mt-8 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 sm:gap-6">
+            <div className="mt-4 sm:mt-7 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 sm:gap-6">
               <div>
                 <p className="text-[10px] sm:text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
-                  CURATED HOOK SEQUENCE · READY FOR APPROVAL
+                  {isApprovedAndPlaying
+                    ? 'LIVE HOOK SEQUENCE · ACTIVE ROOM SET'
+                    : 'CURATED HOOK SEQUENCE · READY FOR APPROVAL'}
                 </p>
                 <h1
                   className="font-display font-extrabold text-[#F5F3EF] tracking-tight mt-0.5 sm:mt-1"
@@ -2020,20 +2037,10 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {/* Sticky Bottom Bar: APPROVE & PLAY or Expandable Mini-Player Dock (Spotify / Apple Music Style on Mobile) */}
-            <div className="fixed bottom-0 left-0 right-0 z-30 px-3.5 sm:px-10 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-[#070709] via-[#070709]/85 to-transparent">
-              <div className="max-w-[1280px] mx-auto pointer-events-auto">
-                {!isApprovedAndPlaying ? (
-                  <motion.button
-                    whileTap={{ scale: 0.98 }}
-                    type="button"
-                    onClick={handleApproveAndPlay}
-                    className="w-full min-h-[52px] py-3.5 sm:py-4.5 px-6 sm:px-8 rounded-2xl bg-[#E5A93C] text-[#070709] font-display text-base sm:text-xl font-extrabold uppercase tracking-wider hover:brightness-110 transition-all duration-150 cursor-pointer shadow-[0_15px_50px_rgba(229,169,60,0.35)] flex items-center justify-center gap-3"
-                  >
-                    <Play className="w-5 h-5 fill-[#070709]" />
-                    <span>Approve &amp; Play Tonight&apos;s Set</span>
-                  </motion.button>
-                ) : (
+            {/* Sticky Bottom Bar: Expandable Mini-Player Dock once Set is Approved & Playing */}
+            {isApprovedAndPlaying && (
+              <div className="fixed bottom-0 left-0 right-0 z-30 px-3.5 sm:px-10 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-[#070709] via-[#070709]/85 to-transparent">
+                <div className="max-w-[1280px] mx-auto pointer-events-auto">
                   <div
                     onTouchStart={handleDeckTouchStart}
                     onTouchEnd={handleDeckTouchEnd}
@@ -2168,9 +2175,9 @@ export default function App() {
                       </motion.button>
                     </div>
                   </div>
-                )}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Expandable Full-Screen Now Playing Bottom Sheet for Smartphones (< 640px) */}
             {currentTrack && (
