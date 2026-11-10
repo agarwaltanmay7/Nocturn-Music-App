@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import { ChameleonTheme, DEFAULT_CHAMELEON_THEME } from '../utils/colorExtractor';
-import { triggerHaptic } from '../utils/audioSynth';
+import { hapticAction, hapticTap, hapticTick } from '../utils/haptics';
 
 interface HookWaveformScrubberProps {
   trackId: string;
@@ -139,7 +139,7 @@ export const HookWaveformScrubber: React.FC<HookWaveformScrubberProps> = ({
           <button
             type="button"
             onClick={() => {
-              triggerHaptic(14);
+              hapticAction();
               onSeek(0);
             }}
             className="min-h-[32px] inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono-tabular uppercase tracking-wider text-zinc-300 hover:text-white px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] transition-all active:scale-95 cursor-pointer"
@@ -166,16 +166,18 @@ export const HookWaveformScrubber: React.FC<HookWaveformScrubberProps> = ({
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') {
             e.preventDefault();
+            hapticTick();
             onSeek(Math.min(hookDuration - 1, elapsedSec + 3));
           } else if (e.key === 'ArrowLeft') {
             e.preventDefault();
+            hapticTick();
             onSeek(Math.max(0, elapsedSec - 3));
           }
         }}
         onPointerDown={(e) => {
           e.stopPropagation();
           e.currentTarget.setPointerCapture(e.pointerId);
-          triggerHaptic(10);
+          hapticTap();
           setIsDragging(true);
           const r = clientXToHookRatio(e.clientX);
           setHoverRatio(r);
@@ -185,11 +187,13 @@ export const HookWaveformScrubber: React.FC<HookWaveformScrubberProps> = ({
           const r = clientXToHookRatio(e.clientX);
           setHoverRatio(r);
           if (isDragging) {
+            hapticTick();
             commitSeekFromClientX(e.clientX);
           }
         }}
         onPointerUp={(e) => {
           if (isDragging) {
+            hapticTap();
             commitSeekFromClientX(e.clientX);
             setIsDragging(false);
           }

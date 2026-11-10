@@ -27,6 +27,8 @@ import {
   Check,
   Mail,
   ArrowUpRight,
+  ChevronUp,
+  Zap,
 } from 'lucide-react';
 import {
   LANGUAGES,
@@ -47,7 +49,10 @@ import { AcousticDeckVisualizer } from './components/AcousticDeckVisualizer';
 import { HookWaveformScrubber } from './components/HookWaveformScrubber';
 import { LiveMusicCrateBar } from './components/LiveMusicCrateBar';
 import { TransitionPreviewConnector } from './components/TransitionPreviewConnector';
+import { SwipeableTrackRow } from './components/SwipeableTrackRow';
+import { NowPlayingSheet } from './components/NowPlayingSheet';
 import { partySynth, PlaybackSource, prefetchTrackAudio, triggerHaptic } from './utils/audioSynth';
+import { hapticAction, hapticTap } from './utils/haptics';
 import {
   ChameleonTheme,
   DEFAULT_CHAMELEON_THEME,
@@ -98,14 +103,22 @@ export default function App() {
   const [transitionDirection, setTransitionDirection] = useState<1 | -1>(1);
   const [transitionCount, setTransitionCount] = useState(0);
   const [lastActionLabel, setLastActionLabel] = useState<string>('HOOK CUE LOCKED');
-  const [showTransitions, setShowTransitions] = useState<boolean>(true);
+  // Default Mix Map OFF on smartphones (< 640px) so the tracklist is clean and uncluttered by default
+  const [showTransitions, setShowTransitions] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : false
+  );
   const [auditioningTransitionIdx, setAuditioningTransitionIdx] = useState<number | null>(null);
   const auditionTimerRef = useRef<number | null>(null);
 
-  // Modals & User state
+  // Modals, Mobile Sheet & Toast state
   const [isSongListsOpen, setIsSongListsOpen] = useState(false);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
   const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
+  const [isNowPlayingSheetOpen, setIsNowPlayingSheetOpen] = useState(false);
+  const [toastBanner, setToastBanner] = useState<{ message: string; canUndo?: boolean } | null>(
+    null
+  );
+  const toastTimerRef = useRef<number | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(() => {
     try {
       return localStorage.getItem('nocturn_host_email');
@@ -114,11 +127,23 @@ export default function App() {
     }
   });
 
-  // Drag-and-drop & Mobile Swipe Gesture state
+  // Drag-and-drop, Mobile Swipe Gesture & Peak Drop Rescue history state
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
+  const usedPeakDropIdsRef = useRef<Set<string>>(new Set());
 
   const builderSectionRef = useRef<HTMLDivElement>(null);
+
+  const showToast = (message: string, canUndo = false) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToastBanner({ message, canUndo });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastBanner(null);
+      toastTimerRef.current = null;
+    }, 4000);
+  };
 
   const currentTrack: SongTrack | undefined = playlist[currentTrackIndex];
 
@@ -278,7 +303,36 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Remove / skip a track from Tonight's Set
+  // Swipe Right -> Pin track to "Play Next" (immediately below currentTrackIndex)
+  const handlePlayNext = (trackId: string, idx: number) => {
+    const targetTrack = playlist[idx];
+    if (!targetTrack) return;
+
+    const targetInsertIdx = isApprovedAndPlaying
+      ? Math.min(playlist.length - 1, currentTrackIndex + 1)
+      : 0;
+
+    if (idx === targetInsertIdx) {
+      showToast(`"${targetTrack.title}" is already up next`);
+      return;
+    }
+
+    const copy = [...playlist];
+    const [moved] = copy.splice(idx, 1);
+    const adjustedInsert =
+      idx < currentTrackIndex ? currentTrackIndex : Math.min(copy.length, currentTrackIndex + 1);
+    copy.splice(isApprovedAndPlaying ? adjustedInsert : 0, 0, moved);
+
+    setPlaylist(copy);
+    if (isApprovedAndPlaying && idx < currentTrackIndex) {
+      setCurrentTrackIndex((c) => Math.max(0, c - 1));
+    }
+    setLastActionLabel('QUEUED NEXT IN SET');
+    setTransitionCount((c) => c + 1);
+    showToast(`Playing next: ${targetTrack.title}`);
+  };
+
+  // Remove / skip a track from Tonight's Set (with 4-second Undo Toast Banner)
   const handleRemoveTrack = (trackId: string, idx: number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const removed = playlist.find((t) => t.id === trackId);
@@ -313,18 +367,27 @@ export default function App() {
     } else if (idx === currentTrackIndex && currentTrackIndex >= updatedList.length) {
       setCurrentTrackIndex(0);
     }
+
+    showToast(`Removed "${removed.title}"`, true);
   };
 
   // Restore last skipped track
   const handleRestoreSkipped = () => {
     if (skippedTracks.length === 0) return;
+    hapticAction();
     const [lastSkipped, ...rest] = skippedTracks;
     setSkippedTracks(rest);
-    setPlaylist((prev) => [lastSkipped, ...prev]);
+    setPlaylist((prev) => {
+      const insertAt = Math.min(prev.length, currentTrackIndex + 1);
+      const copy = [...prev];
+      copy.splice(insertAt, 0, lastSkipped);
+      return copy;
+    });
     setPoolStats((prev) => ({
       totalPoolSongs: prev.totalPoolSongs + 1,
       totalPoolMinutes: prev.totalPoolMinutes + 1,
     }));
+    showToast(`Restored "${lastSkipped.title}"`);
   };
 
   // Shuffle playlist order
@@ -553,6 +616,71 @@ export default function App() {
     setLastActionLabel('BPM HARMONIC FLOW LOCKED');
   };
 
+  // 1-Tap "Emergency Banger" (⚡ Peak Drop): Instantly cues a 9–10/10 energy crowd-pleaser
+  const handleEmergencyPeakDrop = () => {
+    hapticAction();
+    partySynth.unlockMobileAudio();
+
+    const activeLangs: LanguageId[] =
+      selectedLanguages.length > 0 ? selectedLanguages : ['hindi', 'punjabi'];
+    const currentId = playlist[currentTrackIndex]?.id;
+
+    // 1. Look for an unplayed 9-10/10 energy anthem in SONG_CATALOG matching the room's languages
+    let candidates = SONG_CATALOG.filter(
+      (t) =>
+        activeLangs.includes(t.language) &&
+        t.energy >= 9 &&
+        t.id !== currentId &&
+        !usedPeakDropIdsRef.current.has(t.id)
+    );
+
+    // If all 9-10 energy tracks were used, reset the history set so it can cycle fresh again
+    if (candidates.length === 0) {
+      usedPeakDropIdsRef.current.clear();
+      candidates = SONG_CATALOG.filter(
+        (t) => activeLangs.includes(t.language) && t.energy >= 8 && t.id !== currentId
+      );
+    }
+
+    if (candidates.length === 0) return;
+
+    // Prefer 10/10 energy bangers first, with slight randomization among top tier
+    candidates.sort((a, b) => b.energy - a.energy || b.bpm - a.bpm);
+    const topPool = candidates.slice(0, Math.min(8, candidates.length));
+    const chosenBanger = topPool[Math.floor(Math.random() * topPool.length)];
+    usedPeakDropIdsRef.current.add(chosenBanger.id);
+
+    prefetchTrackAudio(chosenBanger.title, chosenBanger.artists);
+
+    const targetSlot = isApprovedAndPlaying ? currentTrackIndex : 0;
+
+    setPlaylist((prev) => {
+      const existingIdx = prev.findIndex((t) => t.id === chosenBanger.id);
+      const copy = [...prev];
+      if (existingIdx !== -1) {
+        const [found] = copy.splice(existingIdx, 1);
+        const insertAt = Math.min(copy.length, targetSlot);
+        copy.splice(insertAt, 0, found);
+        return copy;
+      } else {
+        const insertAt = Math.min(copy.length, targetSlot);
+        copy.splice(insertAt, 0, chosenBanger);
+        return copy;
+      }
+    });
+
+    setCurrentTrackIndex(targetSlot);
+    setHookElapsedSec(0);
+    setTransitionDirection(1);
+    setTransitionCount((c) => c + 1);
+    setLastActionLabel(`⚡ PEAK DROP · ${chosenBanger.bpm} BPM ANTHEM`);
+    setIsApprovedAndPlaying(true);
+    setIsPlaying(true);
+    showToast(
+      `⚡ Peak Drop: ${chosenBanger.title} (${chosenBanger.bpm} BPM · ${chosenBanger.energy}/10)`
+    );
+  };
+
   // Sync iOS Safari & Android Chrome Lock-Screen / Dynamic Island MediaSession
   useEffect(() => {
     if (!currentTrack) return;
@@ -668,123 +796,73 @@ export default function App() {
             NOCTURN
           </button>
 
-          {/* Zone 2: 4 concise single-line navigation links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-400">
+          {/* Zone 2: Navigation links (Compact on Mobile, Full on Desktop) */}
+          <nav className="flex items-center gap-4 sm:gap-7 text-xs sm:text-sm font-medium text-zinc-400">
             <button
               type="button"
               onClick={() => {
+                triggerHaptic(8);
                 setStep(1);
-                builderSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
               }}
               className={`hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                step !== 'playlist' ? 'text-[#F5F3EF]' : ''
+                step !== 'playlist' ? 'text-[#F5F3EF] font-semibold' : ''
               }`}
             >
-              Room Curator
+              <span className="sm:hidden">Curate</span>
+              <span className="hidden sm:inline">Room Curator</span>
             </button>
             <button
               type="button"
               onClick={() => setStep(2)}
-              className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Sonic Styles
             </button>
             <button
               type="button"
-              onClick={() => setIsSongListsOpen(true)}
+              onClick={() => {
+                triggerHaptic(8);
+                setIsSongListsOpen(true);
+              }}
               className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Master Vault
+              <span className="sm:hidden">Vault</span>
+              <span className="hidden sm:inline">Master Vault</span>
             </button>
             <button
               type="button"
-              onClick={() => buildAndOpenSet()}
+              onClick={() => {
+                triggerHaptic(10);
+                buildAndOpenSet();
+              }}
               className={`hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                step === 'playlist' ? 'text-[#E5A93C]' : ''
+                step === 'playlist' ? 'text-[#E5A93C] font-semibold' : ''
               }`}
             >
-              Tonight&apos;s Set
+              <span className="sm:hidden">Set ({playlist.length})</span>
+              <span className="hidden sm:inline">Tonight&apos;s Set</span>
             </button>
             <button
               type="button"
               onClick={() => setIsMobileModalOpen(true)}
-              className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden lg:inline hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               iOS &amp; Android
             </button>
           </nav>
 
           {/* Zone 3: 1 primary action */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsSignInOpen(true)}
-              className="min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold uppercase tracking-wider text-[#070709] bg-[#E5A93C] rounded-lg hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[36px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#070709] bg-[#E5A93C] rounded-lg hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               {userEmail ? userEmail.split('@')[0] : 'Host Pass'}
             </button>
           </div>
         </div>
       </header>
-
-      {/* Mobile Quick-Access Bar (visible on < md screens, non-sticky so viewport stays open) */}
-      <div className="md:hidden relative z-20 bg-[#070709] border-b border-white/[0.06] px-4 py-1.5 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-2.5 text-[11px] font-mono-tabular uppercase tracking-wider text-zinc-400 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              if (step !== 1) setStep(1);
-              setTimeout(() => {
-                builderSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-              }, 80);
-            }}
-            className={`min-h-[36px] px-1.5 transition-colors cursor-pointer ${
-              step !== 'playlist' ? 'text-[#E5A93C] font-semibold' : 'text-zinc-400'
-            }`}
-          >
-            Curator
-          </button>
-          <span className="text-zinc-700" aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              setIsSongListsOpen(true);
-            }}
-            className="min-h-[36px] px-1.5 text-zinc-400 hover:text-[#F5F3EF] transition-colors cursor-pointer"
-          >
-            Vault
-          </button>
-          {playlist.length > 0 && (
-            <>
-              <span className="text-zinc-700" aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(10);
-                  setStep('playlist');
-                }}
-                className={`min-h-[36px] px-1.5 transition-colors cursor-pointer ${
-                  step === 'playlist' ? 'text-[#E5A93C] font-semibold' : 'text-[#F5F3EF]'
-                }`}
-              >
-                Set ({playlist.length})
-              </button>
-            </>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(10);
-            setIsMobileModalOpen(true);
-          }}
-          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#141720] border border-white/[0.08] text-[10px] font-mono-tabular uppercase tracking-wider text-[#E5A93C] shrink-0 cursor-pointer"
-        >
-          iOS & Android
-        </button>
-      </div>
 
       {/* =====================================================================
           MAIN WORKSPACE
@@ -802,19 +880,19 @@ export default function App() {
               exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
               transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
             >
-              {/* Editorial & Hardware Hero Section */}
-            <section className="max-w-[1280px] mx-auto px-4 sm:px-10 pt-5 sm:pt-10 pb-8 sm:pb-14 border-b border-white/[0.07]">
+              {/* Editorial & Hardware Hero Section (Concise on Smartphones, Full Two-Column on Desktop) */}
+            <section className="max-w-[1280px] mx-auto px-4 sm:px-10 pt-4 sm:pt-10 pb-5 sm:pb-14 border-b border-white/[0.07]">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 items-stretch">
                 {/* Left Column: Brand Proposition */}
                 <div className="lg:col-span-7 flex flex-col justify-between">
                   <div>
-                    <div className="text-[11px] sm:text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
+                    <div className="text-[10px] sm:text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
                       PRIVATE ROOM SOUND · HOOK-TIMED CURATION
                     </div>
 
                     <h1
-                      className="font-display font-extrabold text-[#F5F3EF] tracking-tight leading-[1.04] mt-3 sm:mt-4"
-                      style={{ fontSize: 'clamp(1.95rem, 5.5vw, 4.25rem)', textWrap: 'balance' }}
+                      className="font-display font-extrabold text-[#F5F3EF] tracking-tight leading-[1.06] mt-2 sm:mt-4"
+                      style={{ fontSize: 'clamp(1.75rem, 5.2vw, 4.25rem)', textWrap: 'balance' }}
                     >
                       The aux, elevated to a{' '}
                       <span className="font-editorial font-normal text-[#E5A93C]">
@@ -822,15 +900,13 @@ export default function App() {
                       </span>
                     </h1>
 
-                    <p className="text-zinc-400 text-sm sm:text-lg leading-relaxed mt-3.5 sm:mt-5 max-w-2xl">
-                      Tell NOCTURN the room—languages, genres, hour of the night, and headcount.
-                      It builds a seamless party set where every track drops straight into its peak
-                      hook and cuts before the energy dips.
+                    <p className="text-zinc-400 text-xs sm:text-lg leading-relaxed mt-2 sm:mt-5 max-w-2xl">
+                      Pick the room’s languages, styles, night phase, and crowd size—every track drops straight into its peak chorus hook.
                     </p>
                   </div>
 
-                  <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3 gap-y-1.5 text-xs sm:text-sm text-zinc-400 font-mono-tabular">
+                  <div className="hidden sm:flex mt-8 pt-6 border-t border-white/[0.07] flex-wrap items-center justify-between gap-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-zinc-400 font-mono-tabular">
                       <span className="text-[#F5F3EF] font-medium">1,396 Master Cuts</span>
                       <span aria-hidden="true">·</span>
                       <span>5 Languages</span>
@@ -858,7 +934,7 @@ export default function App() {
                         triggerHaptic(12);
                         builderSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
                       }}
-                      className="w-full sm:w-auto justify-center min-h-[48px] px-6 py-3 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[48px] px-6 py-3 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <span>Configure Room</span>
                       <ArrowRight className="w-4 h-4" />
@@ -866,21 +942,21 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Right Column: Tactile Hardware Hook-Window Preview Deck */}
-                <div className="lg:col-span-5">
-                  <div className="h-full rounded-2xl bg-[#0E1016] border border-white/[0.08] p-4 sm:p-7 flex flex-col justify-between">
-                    <div className="flex items-center justify-between text-[11px] sm:text-xs font-mono-tabular text-zinc-400">
+                {/* Right Column: Tactile Hardware Hook-Window Preview Deck (Desktop Only to keep Smartphones uncluttered) */}
+                <div className="hidden lg:block lg:col-span-5">
+                  <div className="h-full rounded-2xl bg-[#0E1016] border border-white/[0.08] p-7 flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-xs font-mono-tabular text-zinc-400">
                       <span>HOOK ENGINE ARCHITECTURE</span>
                       <span className="text-[#E5A93C]">AUTO-CUE ENABLED</span>
                     </div>
 
-                    <div className="my-4 sm:my-6 p-4 sm:p-5 rounded-xl bg-[#070709] border border-white/[0.06]">
+                    <div className="my-6 p-5 rounded-xl bg-[#070709] border border-white/[0.06]">
                       <div className="flex items-center justify-between gap-4">
                         <div className="min-w-0">
-                          <div className="text-[11px] sm:text-xs font-mono-tabular text-zinc-500">
+                          <div className="text-xs font-mono-tabular text-zinc-500">
                             SAMPLE HOOK WINDOW · 118 BPM
                           </div>
-                          <div className="font-display text-lg sm:text-xl font-bold text-[#F5F3EF] mt-0.5 truncate">
+                          <div className="font-display text-xl font-bold text-[#F5F3EF] mt-0.5 truncate">
                             Lutt Putt Gaya
                           </div>
                           <div className="text-xs text-zinc-400 truncate">
@@ -891,15 +967,15 @@ export default function App() {
                       </div>
 
                       {/* Visual 36-Bar Hook Slice Micro-Waveform Diagram */}
-                      <div className="mt-4 sm:mt-5">
-                        <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-mono-tabular text-zinc-500 mb-2">
+                      <div className="mt-5">
+                        <div className="flex items-center justify-between text-[11px] font-mono-tabular text-zinc-500 mb-2">
                           <span>0:00 Intro</span>
                           <span className="text-[#E5A93C] font-semibold">
                             2:27 — 2:59 Peak Hook
                           </span>
                           <span>3:42 Cut</span>
                         </div>
-                        <div className="h-9 sm:h-10 w-full rounded-xl bg-white/[0.03] border border-white/[0.06] px-2 sm:px-2.5 py-1.5 relative overflow-hidden flex items-center justify-between gap-[2px] sm:gap-[3px]">
+                        <div className="h-10 w-full rounded-xl bg-white/[0.03] border border-white/[0.06] px-2.5 py-1.5 relative overflow-hidden flex items-center justify-between gap-[3px]">
                           {Array.from({ length: 36 }, (_, bIdx) => {
                             const isHookSlice = bIdx >= 14 && bIdx <= 26;
                             const hPct = isHookSlice
@@ -940,10 +1016,10 @@ export default function App() {
             {/* STEP 01 / 04: LANGUAGE CURATION */}
             <section
               ref={builderSectionRef}
-              className="max-w-[1280px] mx-auto px-4 sm:px-10 py-8 sm:py-14 pb-24 sm:pb-28"
+              className="max-w-[1280px] mx-auto px-4 sm:px-10 py-5 sm:py-14 pb-24 sm:pb-28"
             >
               {/* Step Progress Bar */}
-              <div className="flex items-center justify-between gap-2 pb-4 sm:pb-6 border-b border-white/[0.07] overflow-x-auto no-scrollbar">
+              <div className="flex items-center justify-between gap-2 pb-3 sm:pb-6 border-b border-white/[0.07] overflow-x-auto no-scrollbar">
                 <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-mono-tabular whitespace-nowrap">
                   <span className="text-[#E5A93C] font-semibold">01 / 04 · LANGUAGES</span>
                   <span className="text-zinc-600">·</span>
@@ -958,16 +1034,16 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="mt-6 sm:mt-8 flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6">
+              <div className="mt-4 sm:mt-8 flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-6">
                 <div>
                   <h2
                     className="font-display font-bold text-[#F5F3EF] tracking-tight"
-                    style={{ fontSize: 'clamp(1.65rem, 4vw, 3rem)' }}
+                    style={{ fontSize: 'clamp(1.45rem, 4vw, 3rem)' }}
                   >
                     01. What languages is the room feeling?
                   </h2>
-                  <p className="text-zinc-400 text-sm sm:text-base mt-1.5 sm:mt-2">
-                    Pick every language the crowd wants to hear tonight. You can blend multiple catalogs.
+                  <p className="text-zinc-400 text-xs sm:text-base mt-1 sm:mt-2">
+                    Select one or more languages to blend into tonight’s set.
                   </p>
                 </div>
 
@@ -987,36 +1063,35 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Language Cards Grid */}
-              <div className="mt-6 sm:mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
+              {/* Language Cards Grid (Clean & Compact on Smartphones, Full Editorial Detail on Desktop) */}
+              <div className="mt-4 sm:mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
                 {LANGUAGES.map((lang, index) => {
                   const isSelected = selectedLanguages.includes(lang.id);
                   return (
                     <motion.button
                       key={lang.id}
                       type="button"
-                      initial={{ opacity: 0, y: 16 }}
+                      initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{
-                        duration: 0.42,
-                        delay: index * 0.05,
+                        duration: 0.35,
+                        delay: index * 0.04,
                         ease: [0.22, 1, 0.36, 1],
                       }}
-                      whileHover={{ y: -4 }}
                       whileTap={{ scale: 0.985 }}
                       onClick={() => {
                         triggerHaptic(8);
                         toggleLanguage(lang.id);
                       }}
-                      className={`group text-left rounded-2xl p-4.5 sm:p-7 border transition-colors duration-300 cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[180px] ${
+                      className={`group text-left rounded-2xl p-4 sm:p-7 border transition-colors duration-300 cursor-pointer flex sm:flex-col items-center sm:items-stretch justify-between min-h-[72px] sm:min-h-[180px] ${
                         isSelected
                           ? 'border-[#E5A93C] bg-[#13141C] shadow-[0_12px_40px_rgba(229,169,60,0.08)]'
                           : 'border-white/[0.08] bg-[#0C0D12] hover:border-white/25'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500">
+                      <div className="flex-1 min-w-0 pr-3 sm:pr-0">
+                        <div className="hidden sm:flex items-center justify-between gap-3">
+                          <span className="font-mono-tabular text-xs text-zinc-500">
                             0{index + 1} · {lang.readyCount} TRACKS READY
                           </span>
                           <span
@@ -1030,15 +1105,32 @@ export default function App() {
                           </span>
                         </div>
 
-                        <div className="font-display text-xl sm:text-3xl font-bold text-[#F5F3EF] mt-2 sm:mt-3 tracking-tight">
-                          {lang.label}
+                        <div className="flex sm:block items-baseline gap-2.5">
+                          <div className="font-display text-lg sm:text-3xl font-bold text-[#F5F3EF] sm:mt-3 tracking-tight">
+                            {lang.label}
+                          </div>
+                          <span className="sm:hidden font-mono-tabular text-xs text-zinc-500">
+                            · {lang.readyCount} cuts
+                          </span>
                         </div>
-                        <p className="text-xs sm:text-sm text-zinc-400 mt-1 sm:mt-2 leading-relaxed">
+
+                        <p className="text-xs sm:text-sm text-zinc-400 mt-0.5 sm:mt-2 leading-relaxed truncate sm:whitespace-normal">
                           {LANGUAGE_SUBTITLES[lang.id]}
                         </p>
                       </div>
 
-                      <div className="mt-3.5 sm:mt-5 pt-3 sm:pt-4 border-t border-white/[0.05] flex items-center justify-between text-xs text-zinc-400">
+                      {/* Mobile Checkmark Pill */}
+                      <span
+                        className={`sm:hidden w-7 h-7 rounded-full border flex items-center justify-center shrink-0 transition-all duration-300 ${
+                          isSelected
+                            ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709]'
+                            : 'border-white/15 text-transparent'
+                        }`}
+                      >
+                        <Check className="w-4 h-4 stroke-[2.5]" />
+                      </span>
+
+                      <div className="hidden sm:flex mt-5 pt-4 border-t border-white/[0.05] items-center justify-between text-xs text-zinc-400">
                         <span>{lang.genres.length} style sub-curations</span>
                         <span className={isSelected ? 'text-[#E5A93C] font-medium' : 'text-zinc-500'}>
                           {isSelected ? 'Included in Set' : 'Tap to add'}
@@ -1480,6 +1572,17 @@ export default function App() {
 
               {/* Interactive Controls: Single-row horizontal scroll on Smartphones, Wrap on Desktop */}
               <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar pb-1 sm:pb-0 sm:flex-wrap shrink-0 max-w-full">
+                <motion.button
+                  whileTap={{ scale: 0.94 }}
+                  type="button"
+                  onClick={handleEmergencyPeakDrop}
+                  className="min-h-[38px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-[11px] sm:text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-[0_0_24px_rgba(229,169,60,0.35)] hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  title="Emergency Banger: Immediately drop a 9–10/10 energy crowd-pleaser in your selected languages"
+                >
+                  <Zap className="w-3.5 h-3.5 fill-[#070709]" />
+                  <span>Peak Drop</span>
+                </motion.button>
+
                 <button
                   type="button"
                   onClick={handleOptimizeBpmOrder}
@@ -1569,7 +1672,7 @@ export default function App() {
               ))}
             </div>
 
-            {/* LIVE MASTER HOOK CONSOLE (Supports Swipe Left/Right on iPhone & Android + Chameleon Room Glow) */}
+            {/* LIVE MASTER HOOK CONSOLE (Desktop Inline View — on Smartphones this lives inside the Expandable Bottom NowPlayingSheet so 7-8 songs stay above the fold) */}
             {isApprovedAndPlaying && currentTrack && (
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
@@ -1577,7 +1680,7 @@ export default function App() {
                 transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                 onTouchStart={handleDeckTouchStart}
                 onTouchEnd={handleDeckTouchEnd}
-                className="mt-4 sm:mt-8 rounded-2xl border bg-[#0E1016] p-3.5 sm:p-7 relative overflow-hidden transition-all duration-700"
+                className="hidden sm:block mt-4 sm:mt-8 rounded-2xl border bg-[#0E1016] p-3.5 sm:p-7 relative overflow-hidden transition-all duration-700"
                 style={{
                   borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.45)`,
                   boxShadow: isPlaying
@@ -1792,21 +1895,23 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Right: Zero-Video Pure Audio Rotary Platter & 24-Band Spectrum Visualizer */}
-                  <AcousticDeckVisualizer
-                    trackId={currentTrack.id}
-                    title={currentTrack.title}
-                    artists={currentTrack.artists}
-                    bpm={currentTrack.bpm}
-                    energy={currentTrack.energy}
-                    hookStart={currentTrack.hookStart}
-                    hookEnd={currentTrack.hookEnd}
-                    isPlaying={isPlaying}
-                    activeSource={resolvedSource}
-                    artworkUrl={currentArtworkUrl}
-                    transitionTrigger={transitionCount}
-                    chameleonTheme={chameleonTheme}
-                  />
+                  {/* Right: Zero-Video Pure Audio Rotary Platter & 24-Band Spectrum Visualizer (Desktop/Tablet) */}
+                  <div className="hidden sm:block shrink-0">
+                    <AcousticDeckVisualizer
+                      trackId={currentTrack.id}
+                      title={currentTrack.title}
+                      artists={currentTrack.artists}
+                      bpm={currentTrack.bpm}
+                      energy={currentTrack.energy}
+                      hookStart={currentTrack.hookStart}
+                      hookEnd={currentTrack.hookEnd}
+                      isPlaying={isPlaying}
+                      activeSource={resolvedSource}
+                      artworkUrl={currentArtworkUrl}
+                      transitionTrigger={transitionCount}
+                      chameleonTheme={chameleonTheme}
+                    />
+                  </div>
                 </div>
               </motion.div>
             )}
@@ -1822,151 +1927,51 @@ export default function App() {
               onBlendTrendingBatch={handleBlendTrendingBatch}
             />
 
-            {/* Track List Table (Native 60fps Smartphone Touch Scroll + Desktop Drag) */}
-            <div className="mt-4 sm:mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
+            {/* Subtle 1-Line Smartphone Touch Gesture Guide */}
+            <div className="sm:hidden mt-3 flex items-center justify-between px-1 text-[10px] font-mono-tabular text-zinc-500">
+              <span>Swipe right → Play Next</span>
+              <span>·</span>
+              <span>Swipe left ← Remove</span>
+              <span>·</span>
+              <span className="text-[#E5A93C]">Tap mini-player ↑ Full Deck</span>
+            </div>
+
+            {/* Track List Table (Native 60fps Smartphone Touch Swipe Gestures + Desktop Drag) */}
+            <div className="mt-2 sm:mt-8 rounded-2xl border border-white/[0.07] bg-[#0B0C10] divide-y divide-white/[0.05] overflow-hidden">
               {playlist.map((track, idx) => {
                 const isCurrent = isApprovedAndPlaying && idx === currentTrackIndex;
                 const nextTrack = idx < playlist.length - 1 ? playlist[idx + 1] : null;
                 return (
                   <React.Fragment key={track.id}>
-                    <div
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => {
-                        if (draggedIdx === null || draggedIdx === idx) return;
-                        const copy = [...playlist];
-                        const [moved] = copy.splice(draggedIdx, 1);
-                        copy.splice(idx, 0, moved);
-                        setPlaylist(copy);
-                        setDraggedIdx(null);
-                      }}
-                      onClick={() => {
-                        triggerHaptic(10);
+                    <SwipeableTrackRow
+                      track={track}
+                      idx={idx}
+                      totalTracks={playlist.length}
+                      isCurrent={isCurrent}
+                      isPlaying={isPlaying}
+                      chameleonTheme={chameleonTheme}
+                      onSelectTrack={(selectedIdx) => {
                         partySynth.unlockMobileAudio();
-                        setTransitionDirection(idx >= currentTrackIndex ? 1 : -1);
+                        setTransitionDirection(selectedIdx >= currentTrackIndex ? 1 : -1);
                         setTransitionCount((c) => c + 1);
                         setLastActionLabel('TRACK SELECTED · HOOK DROPPED');
-                        setCurrentTrackIndex(idx);
+                        setCurrentTrackIndex(selectedIdx);
                         setIsApprovedAndPlaying(true);
                         setIsPlaying(true);
                       }}
-                      style={
-                        isCurrent
-                          ? {
-                              background: `linear-gradient(90deg, rgba(${chameleonTheme.primaryRgb}, 0.14) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.04) 60%, rgba(11, 12, 16, 0) 100%)`,
-                            }
-                          : undefined
-                      }
-                      className={`relative group px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-4 transition-colors duration-300 cursor-pointer ${
-                        isCurrent ? '' : 'hover:bg-white/[0.02] active:bg-white/[0.04]'
-                      }`}
-                    >
-                      {/* Left: Drag Handle (Desktop only so touch scroll is never hijacked) + Index + Title & Metadata */}
-                      <div className="flex items-center gap-2.5 sm:gap-5 min-w-0 flex-1">
-                        <div
-                          draggable
-                          onDragStart={() => setDraggedIdx(idx)}
-                          className="hidden sm:block text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0 cursor-grab active:cursor-grabbing"
-                          title="Drag to reorder"
-                        >
-                          <GripVertical className="w-4 h-4" />
-                        </div>
-
-                        <span
-                          className="font-mono-tabular text-xs sm:text-sm font-semibold w-5 sm:w-6 shrink-0 transition-colors duration-500"
-                          style={{ color: isCurrent ? chameleonTheme.primaryHex : '#71717a' }}
-                        >
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-
-                        <div className="min-w-0 flex-1">
-                          <div
-                            className="font-display text-sm sm:text-xl font-bold tracking-tight truncate transition-colors duration-500"
-                            style={{ color: isCurrent ? chameleonTheme.primaryHex : '#F5F3EF' }}
-                          >
-                            {track.title}
-                          </div>
-                          <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-zinc-400 truncate mt-0.5">
-                            <span className="truncate">{track.artists}</span>
-                            <span aria-hidden="true" className="text-zinc-600 shrink-0">
-                              ·
-                            </span>
-                            <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500 shrink-0">
-                              {track.bpm} BPM
-                            </span>
-                            {track.isLiveDrop && (
-                              <>
-                                <span aria-hidden="true" className="text-zinc-600 shrink-0">
-                                  ·
-                                </span>
-                                <span className="font-mono-tabular text-[10px] sm:text-[11px] text-emerald-400 shrink-0">
-                                  {track.releaseYear ? `${track.releaseYear}` : 'NEW'}
-                                </span>
-                              </>
-                            )}
-                            <span aria-hidden="true" className="sm:hidden text-zinc-600 shrink-0">
-                              ·
-                            </span>
-                            <span className="sm:hidden font-mono-tabular text-[11px] text-[#E5A93C] shrink-0">
-                              {track.hookStart}–{track.hookEnd}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Right: VU Energy Bars + Hook Timestamp Window (Desktop) + Reorder + Skip [X] */}
-                      <div className="flex items-center gap-1.5 sm:gap-8 shrink-0">
-                        <div className="hidden sm:block">
-                          <EnergyBars
-                            energy={track.energy}
-                            isPlaying={isCurrent && isPlaying}
-                            activeColor={chameleonTheme.primaryHex}
-                            activeRgb={chameleonTheme.primaryRgb}
-                          />
-                        </div>
-
-                        <div className="hidden sm:block text-right w-24">
-                          <div className="font-mono-tabular text-sm font-medium text-[#F5F3EF]">
-                            {track.hookStart} – {track.hookEnd}
-                          </div>
-                          <div className="text-[11px] font-mono-tabular text-zinc-500">
-                            {track.hookEndSec - track.hookStartSec}s hook
-                          </div>
-                        </div>
-
-                        <div className="flex items-center sm:flex-col gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                          <button
-                            type="button"
-                            onClick={(e) => moveTrack(idx, -1, e)}
-                            disabled={idx === 0}
-                            className="w-8 h-8 sm:w-7 sm:h-5 flex items-center justify-center rounded-lg sm:rounded bg-white/[0.05] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
-                            title="Move track up"
-                            aria-label="Move track up"
-                          >
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => moveTrack(idx, 1, e)}
-                            disabled={idx === playlist.length - 1}
-                            className="w-8 h-8 sm:w-7 sm:h-5 flex items-center justify-center rounded-lg sm:rounded bg-white/[0.05] text-zinc-400 hover:text-white disabled:opacity-20 cursor-pointer"
-                            title="Move track down"
-                            aria-label="Move track down"
-                          >
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => handleRemoveTrack(track.id, idx, e)}
-                          aria-label={`Remove ${track.title} from set`}
-                          title="Skip / remove track from tonight's set"
-                          className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
+                      onPlayNext={handlePlayNext}
+                      onRemoveTrack={handleRemoveTrack}
+                      onMoveTrack={moveTrack}
+                      onDragStart={(dragIdx) => setDraggedIdx(dragIdx)}
+                      onDropAt={(dropIdx) => {
+                        if (draggedIdx === null || draggedIdx === dropIdx) return;
+                        const copy = [...playlist];
+                        const [moved] = copy.splice(draggedIdx, 1);
+                        copy.splice(dropIdx, 0, moved);
+                        setPlaylist(copy);
+                        setDraggedIdx(null);
+                      }}
+                    />
 
                     {/* Visual Inter-Track Transition Preview Connector */}
                     {showTransitions && nextTrack && (
@@ -1985,8 +1990,38 @@ export default function App() {
               })}
             </div>
 
-            {/* Sticky Bottom Bar: APPROVE & PLAY or Compact Live Deck Bar (iPhone & Android Safe Area Ready) */}
-            <div className="fixed bottom-0 left-0 right-0 z-30 px-4 sm:px-10 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-[#070709] via-[#070709]/85 to-transparent">
+            {/* Floating 4-Second Undo / Action Toast Banner */}
+            <AnimatePresence>
+              {toastBanner && (
+                <motion.div
+                  key="undo-toast"
+                  initial={{ opacity: 0, y: 20, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 16, scale: 0.95 }}
+                  transition={{ duration: 0.2 }}
+                  className="fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl bg-[#161822]/95 backdrop-blur-xl border border-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center gap-3 max-w-[92vw]"
+                >
+                  <span className="text-xs font-medium text-[#F5F3EF] truncate">
+                    {toastBanner.message}
+                  </span>
+                  {toastBanner.canUndo && skippedTracks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleRestoreSkipped();
+                        setToastBanner(null);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#E5A93C] text-[#070709] text-[11px] font-mono-tabular font-bold uppercase tracking-wider shrink-0 cursor-pointer active:scale-95 transition-transform"
+                    >
+                      Undo
+                    </button>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Sticky Bottom Bar: APPROVE & PLAY or Expandable Mini-Player Dock (Spotify / Apple Music Style on Mobile) */}
+            <div className="fixed bottom-0 left-0 right-0 z-30 px-3.5 sm:px-10 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-[#070709] via-[#070709]/85 to-transparent">
               <div className="max-w-[1280px] mx-auto pointer-events-auto">
                 {!isApprovedAndPlaying ? (
                   <motion.button
@@ -2006,9 +2041,33 @@ export default function App() {
                       borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.55)`,
                       boxShadow: `0 20px 60px rgba(0,0,0,0.88), 0 0 36px -8px rgba(${chameleonTheme.primaryRgb}, 0.3)`,
                     }}
-                    className="w-full py-2.5 sm:py-3 px-4 sm:px-6 rounded-2xl bg-[#12141C]/95 backdrop-blur-xl border text-[#F5F3EF] flex items-center justify-between gap-3 sm:gap-4 overflow-hidden transition-all duration-700"
+                    className="relative w-full py-2.5 sm:py-3 px-3.5 sm:px-6 rounded-2xl bg-[#12141C]/95 backdrop-blur-xl border text-[#F5F3EF] flex items-center justify-between gap-2.5 sm:gap-4 overflow-hidden transition-all duration-700"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    {/* Live Hook Progress Bar along the top edge of the Mini-Player */}
+                    {currentTrack && (
+                      <div className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-white/[0.07]">
+                        <div
+                          className="h-full transition-all duration-300"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(
+                                4,
+                                (hookElapsedSec /
+                                  Math.max(
+                                    15,
+                                    currentTrack.hookEndSec - currentTrack.hookStartSec
+                                  )) *
+                                  100
+                              )
+                            )}%`,
+                            backgroundColor: chameleonTheme.primaryHex,
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                       <motion.button
                         whileTap={{ scale: 0.88 }}
                         type="button"
@@ -2034,7 +2093,17 @@ export default function App() {
                         </AnimatePresence>
                       </motion.button>
 
-                      <div className="min-w-0 overflow-hidden">
+                      {/* Tapping the song title/info on Smartphone expands the Full-Screen Now Playing Sheet */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.innerWidth < 640) {
+                            hapticTap();
+                            setIsNowPlayingSheetOpen(true);
+                          }
+                        }}
+                        className="min-w-0 flex-1 text-left overflow-hidden cursor-pointer"
+                      >
                         <AnimatePresence mode="wait">
                           <motion.div
                             key={currentTrack?.id}
@@ -2043,8 +2112,14 @@ export default function App() {
                             exit={{ opacity: 0, y: -12 }}
                             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                           >
-                            <div className="font-display text-sm sm:text-lg font-bold text-[#F5F3EF] truncate">
-                              {currentTrack?.title}
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-display text-sm sm:text-lg font-bold text-[#F5F3EF] truncate">
+                                {currentTrack?.title}
+                              </span>
+                              <ChevronUp
+                                className="sm:hidden w-4 h-4 shrink-0 animate-bounce"
+                                style={{ color: chameleonTheme.primaryHex }}
+                              />
                             </div>
                             <div className="text-[11px] sm:text-xs text-zinc-400 font-mono-tabular truncate">
                               {currentTrack?.artists} · {currentTrack?.hookStart}–
@@ -2056,16 +2131,27 @@ export default function App() {
                             </div>
                           </motion.div>
                         </AnimatePresence>
-                      </div>
+                      </button>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                      <motion.button
+                        whileTap={{ scale: 0.9 }}
+                        type="button"
+                        onClick={handleEmergencyPeakDrop}
+                        aria-label="Emergency Peak Banger Drop"
+                        title="Instant 9–10/10 Energy Peak Drop"
+                        className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3 py-2 rounded-xl bg-[#E5A93C]/15 border border-[#E5A93C]/50 hover:bg-[#E5A93C]/25 text-xs font-bold uppercase tracking-wider text-[#E5A93C] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                      >
+                        <Zap className="w-4 h-4 fill-[#E5A93C]" />
+                        <span className="hidden sm:inline">Peak Drop</span>
+                      </motion.button>
                       <motion.button
                         whileTap={{ scale: 0.92, rotate: 5 }}
                         type="button"
                         onClick={handleShufflePlaylist}
                         aria-label="Shuffle queue"
-                        className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl border border-white/10 hover:border-white/25 text-xs font-semibold uppercase tracking-wider text-zinc-300 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                        className="hidden sm:inline-flex min-h-[42px] min-w-[42px] px-2.5 sm:px-3 py-2 rounded-xl border border-white/10 hover:border-white/25 text-xs font-semibold uppercase tracking-wider text-zinc-300 hover:text-white items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                       >
                         <Shuffle className="w-4 h-4" />
                         <span className="hidden sm:inline">Shuffle</span>
@@ -2075,7 +2161,7 @@ export default function App() {
                         type="button"
                         onClick={handleSkipNext}
                         style={{ backgroundColor: chameleonTheme.primaryHex }}
-                        className="min-h-[44px] px-4 py-2 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all duration-500 whitespace-nowrap"
+                        className="min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all duration-500 whitespace-nowrap"
                       >
                         <span>Skip</span>
                         <SkipForward className="w-4 h-4" />
@@ -2085,6 +2171,57 @@ export default function App() {
                 )}
               </div>
             </div>
+
+            {/* Expandable Full-Screen Now Playing Bottom Sheet for Smartphones (< 640px) */}
+            {currentTrack && (
+              <NowPlayingSheet
+                isOpen={isNowPlayingSheetOpen}
+                onClose={() => setIsNowPlayingSheetOpen(false)}
+                currentTrack={currentTrack}
+                nextTrack={
+                  playlist.length > 1
+                    ? playlist[(currentTrackIndex + 1) % playlist.length]
+                    : null
+                }
+                currentTrackIndex={currentTrackIndex}
+                totalTracks={playlist.length}
+                isPlaying={isPlaying}
+                isMuted={isMuted}
+                hookElapsedSec={hookElapsedSec}
+                audioMode={audioMode}
+                resolvedSource={resolvedSource}
+                currentArtworkUrl={currentArtworkUrl}
+                transitionCount={transitionCount}
+                lastActionLabel={lastActionLabel}
+                chameleonTheme={chameleonTheme}
+                onTogglePlayPause={handleTogglePlayPause}
+                onSkipNext={handleSkipNext}
+                onSkipPrev={handleSkipPrev}
+                onShuffle={handleShufflePlaylist}
+                onToggleMute={() => setIsMuted((m) => !m)}
+                onToggleAudioMode={() =>
+                  setAudioMode((m) => (m === 'stream' ? 'synth' : 'stream'))
+                }
+                onSeek={(targetSec) => {
+                  setHookElapsedSec(targetSec);
+                  partySynth.seekTo(targetSec);
+                  setLastActionLabel(
+                    targetSec === 0
+                      ? 'REPLAYED CHORUS DROP'
+                      : `SCRUBBED TO +${targetSec}S`
+                  );
+                  setTransitionCount((c) => c + 1);
+                }}
+                onAuditionNextMix={() => {
+                  if (currentTrackIndex < playlist.length - 1) {
+                    handleAuditionTransition(currentTrackIndex, 3.5);
+                  } else {
+                    handleSkipNext();
+                  }
+                }}
+                onEmergencyPeakDrop={handleEmergencyPeakDrop}
+              />
+            )}
           </motion.section>
         )}
         </AnimatePresence>
