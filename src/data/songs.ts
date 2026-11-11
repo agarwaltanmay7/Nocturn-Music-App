@@ -1,6 +1,11 @@
 export type LanguageId = 'hindi' | 'punjabi' | 'english' | 'tamil_telugu' | 'garba_gujarati';
 
-export type NightPhaseId = 'warming_up' | 'peak' | 'winding_down' | 'only_bangers';
+export type NightPhaseId =
+  | 'warming_up'
+  | 'peak'
+  | 'winding_down'
+  | 'only_bangers'
+  | 'road_trip';
 
 export type CrowdSizeId = '4-6' | '10-20' | '20+';
 
@@ -56,8 +61,9 @@ export const LANGUAGES: LanguageConfig[] = [
   {
     id: 'hindi',
     label: 'HINDI',
-    readyCount: 718,
+    readyCount: 863,
     genres: [
+      { id: 'hindi_roadtrip', label: 'CAR ROAD TRIP', readyCount: 145 },
       { id: 'hindi_dance', label: 'DANCE', readyCount: 308 },
       { id: 'hindi_retro', label: 'RETRO', readyCount: 147 },
       { id: 'hindi_romantic', label: 'ROMANTIC', readyCount: 238 },
@@ -68,8 +74,9 @@ export const LANGUAGES: LanguageConfig[] = [
   {
     id: 'punjabi',
     label: 'PUNJABI',
-    readyCount: 515,
+    readyCount: 627,
     genres: [
+      { id: 'punjabi_roadtrip', label: 'CAR ROAD TRIP', readyCount: 112 },
       { id: 'punjabi_dance', label: 'DANCE', readyCount: 242 },
       { id: 'punjabi_hiphop', label: 'DESI HIP-HOP', readyCount: 134 },
       { id: 'punjabi_romantic', label: 'ROMANTIC', readyCount: 88 },
@@ -79,8 +86,9 @@ export const LANGUAGES: LanguageConfig[] = [
   {
     id: 'english',
     label: 'ENGLISH',
-    readyCount: 127,
+    readyCount: 211,
     genres: [
+      { id: 'english_roadtrip', label: 'CAR ROAD TRIP', readyCount: 84 },
       { id: 'english_dance', label: 'DANCE', readyCount: 58 },
       { id: 'english_retro', label: 'RETRO', readyCount: 39 },
       { id: 'english_hiphop', label: 'HIP-HOP / R&B', readyCount: 30 },
@@ -120,6 +128,13 @@ export const NIGHT_PHASES: NightPhaseOption[] = [
     description: 'Full room, dancefloor energy',
     minEnergy: 6,
     maxEnergy: 10,
+  },
+  {
+    id: 'road_trip',
+    label: 'CAR ROAD TRIP',
+    description: 'Windows down, highway drive & singalongs',
+    minEnergy: 6,
+    maxEnergy: 9,
   },
   {
     id: 'winding_down',
@@ -758,7 +773,295 @@ export const SONG_CATALOG: SongTrack[] = [
     hookEndSec: 94,
     youtubeId: 'VAdGW7QDJiU',
     bpm: 112,
-    nightPhases: ['warming_up', 'peak', 'winding_down'],
+    nightPhases: ['warming_up', 'peak', 'winding_down', 'road_trip'],
+  },
+  // =========================================================================
+  // CAR ROAD TRIP ANTHEMS — HINDI, PUNJABI & ENGLISH
+  // =========================================================================
+  {
+    id: 'trk-rt-1',
+    title: 'ILAHI',
+    artists: 'Arijit Singh & Pritam',
+    language: 'hindi',
+    genre: 'hindi_roadtrip',
+    energy: 8,
+    hookStart: '1:08',
+    hookEnd: '1:58',
+    hookStartSec: 68,
+    hookEndSec: 118,
+    youtubeId: 'fdubeMFwuGs',
+    bpm: 124,
+    nightPhases: ['road_trip', 'warming_up', 'peak'],
+  },
+  {
+    id: 'trk-rt-2',
+    title: 'DIL CHAHTA HAI',
+    artists: 'Shankar Mahadevan, Ehsaan & Loy',
+    language: 'hindi',
+    genre: 'hindi_roadtrip',
+    energy: 8,
+    hookStart: '0:52',
+    hookEnd: '1:44',
+    hookStartSec: 52,
+    hookEndSec: 104,
+    youtubeId: '9coA7bcpJII',
+    bpm: 116,
+    nightPhases: ['road_trip', 'warming_up', 'peak'],
+  },
+  {
+    id: 'trk-rt-3',
+    title: 'SAFAR',
+    artists: 'Arijit Singh & Pritam',
+    language: 'hindi',
+    genre: 'hindi_roadtrip',
+    energy: 7,
+    hookStart: '1:15',
+    hookEnd: '2:05',
+    hookStartSec: 75,
+    hookEndSec: 125,
+    youtubeId: 'R6cX8Gm47X0',
+    bpm: 110,
+    nightPhases: ['road_trip', 'warming_up', 'winding_down'],
+  },
+  {
+    id: 'trk-rt-4',
+    title: 'SOORAJ DOOBA HAIN',
+    artists: 'Arijit Singh, Aditi Singh Sharma & Amaal Mallik',
+    language: 'hindi',
+    genre: 'hindi_roadtrip',
+    energy: 9,
+    hookStart: '0:58',
+    hookEnd: '1:48',
+    hookStartSec: 58,
+    hookEndSec: 108,
+    youtubeId: 'nJZcbidTutE',
+    bpm: 128,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
+  },
+  {
+    id: 'trk-rt-5',
+    title: 'PATAKHA GUDDI',
+    artists: 'Sultana, Jyoti Nooran & A.R. Rahman',
+    language: 'hindi',
+    genre: 'hindi_roadtrip',
+    energy: 9,
+    hookStart: '1:12',
+    hookEnd: '2:04',
+    hookStartSec: 72,
+    hookEndSec: 124,
+    youtubeId: '8HDTS80dlr4',
+    bpm: 130,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
+  },
+  {
+    id: 'trk-rt-6',
+    title: 'HAIRAT',
+    artists: 'Lucky Ali & Vishal-Shekhar',
+    language: 'hindi',
+    genre: 'hindi_roadtrip',
+    energy: 8,
+    hookStart: '0:48',
+    hookEnd: '1:40',
+    hookStartSec: 48,
+    hookEndSec: 100,
+    youtubeId: 'wqTQNs9sO6M',
+    bpm: 122,
+    nightPhases: ['road_trip', 'warming_up', 'peak'],
+  },
+  {
+    id: 'trk-rt-7',
+    title: 'KHWABON KE PARINDEY',
+    artists: 'Alyssa Mendonsa & Mohit Chauhan',
+    language: 'hindi',
+    genre: 'hindi_roadtrip',
+    energy: 6,
+    hookStart: '1:05',
+    hookEnd: '1:55',
+    hookStartSec: 65,
+    hookEndSec: 115,
+    youtubeId: 'R0XjwtP_iTY',
+    bpm: 112,
+    nightPhases: ['road_trip', 'warming_up', 'winding_down'],
+  },
+  {
+    id: 'trk-rt-8',
+    title: '295',
+    artists: 'Sidhu Moose Wala',
+    language: 'punjabi',
+    genre: 'punjabi_roadtrip',
+    energy: 9,
+    hookStart: '1:02',
+    hookEnd: '1:56',
+    hookStartSec: 62,
+    hookEndSec: 116,
+    youtubeId: 'n_FCrCQ6-bA',
+    bpm: 96,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
+  },
+  {
+    id: 'trk-rt-9',
+    title: 'EXCUSES',
+    artists: 'AP Dhillon, Gurinder Gill & Intense',
+    language: 'punjabi',
+    genre: 'punjabi_roadtrip',
+    energy: 8,
+    hookStart: '0:38',
+    hookEnd: '1:26',
+    hookStartSec: 38,
+    hookEndSec: 86,
+    youtubeId: 'vX2cDW8LUWk',
+    bpm: 98,
+    nightPhases: ['road_trip', 'warming_up', 'peak'],
+  },
+  {
+    id: 'trk-rt-10',
+    title: 'WE ROLLIN',
+    artists: 'Shubh',
+    language: 'punjabi',
+    genre: 'punjabi_roadtrip',
+    energy: 9,
+    hookStart: '0:32',
+    hookEnd: '1:22',
+    hookStartSec: 32,
+    hookEndSec: 82,
+    youtubeId: 'RLhuPD2ASKE',
+    bpm: 97,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
+  },
+  {
+    id: 'trk-rt-11',
+    title: '52 BARS',
+    artists: 'Karan Aujla & Ikky',
+    language: 'punjabi',
+    genre: 'punjabi_roadtrip',
+    energy: 9,
+    hookStart: '0:50',
+    hookEnd: '1:42',
+    hookStartSec: 50,
+    hookEndSec: 102,
+    youtubeId: '4DfVxVeqk2o',
+    bpm: 100,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
+  },
+  {
+    id: 'trk-rt-12',
+    title: 'BORN TO SHINE',
+    artists: 'Diljit Dosanjh',
+    language: 'punjabi',
+    genre: 'punjabi_roadtrip',
+    energy: 9,
+    hookStart: '0:44',
+    hookEnd: '1:36',
+    hookStartSec: 44,
+    hookEndSec: 96,
+    youtubeId: 'dCmp56tSSmA',
+    bpm: 106,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
+  },
+  {
+    id: 'trk-rt-13',
+    title: 'BROWN MUNDE',
+    artists: 'AP Dhillon, Gurinder Gill & Shinda Kahlon',
+    language: 'punjabi',
+    genre: 'punjabi_roadtrip',
+    energy: 9,
+    hookStart: '0:46',
+    hookEnd: '1:38',
+    hookStartSec: 46,
+    hookEndSec: 98,
+    youtubeId: 'VNs_cCtdbPc',
+    bpm: 102,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
+  },
+  {
+    id: 'trk-rt-14',
+    title: 'BLINDING LIGHTS',
+    artists: 'The Weeknd',
+    language: 'english',
+    genre: 'english_roadtrip',
+    energy: 9,
+    hookStart: '0:54',
+    hookEnd: '1:44',
+    hookStartSec: 54,
+    hookEndSec: 104,
+    youtubeId: '4NRXx6U8ABQ',
+    bpm: 171,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
+  },
+  {
+    id: 'trk-rt-15',
+    title: 'SHUT UP AND DANCE',
+    artists: 'WALK THE MOON',
+    language: 'english',
+    genre: 'english_roadtrip',
+    energy: 9,
+    hookStart: '0:50',
+    hookEnd: '1:42',
+    hookStartSec: 50,
+    hookEndSec: 102,
+    youtubeId: '6JCLY0Rlx6Q',
+    bpm: 128,
+    nightPhases: ['road_trip', 'warming_up', 'peak'],
+  },
+  {
+    id: 'trk-rt-16',
+    title: 'ADVENTURE OF A LIFETIME',
+    artists: 'Coldplay',
+    language: 'english',
+    genre: 'english_roadtrip',
+    energy: 8,
+    hookStart: '1:04',
+    hookEnd: '1:54',
+    hookStartSec: 64,
+    hookEndSec: 114,
+    youtubeId: 'QtXby3twMmI',
+    bpm: 112,
+    nightPhases: ['road_trip', 'warming_up', 'peak'],
+  },
+  {
+    id: 'trk-rt-17',
+    title: 'LIFE IS A HIGHWAY',
+    artists: 'Rascal Flatts',
+    language: 'english',
+    genre: 'english_roadtrip',
+    energy: 8,
+    hookStart: '0:48',
+    hookEnd: '1:40',
+    hookStartSec: 48,
+    hookEndSec: 100,
+    youtubeId: '5tXh_MfrMe0',
+    bpm: 103,
+    nightPhases: ['road_trip', 'warming_up', 'peak'],
+  },
+  {
+    id: 'trk-rt-18',
+    title: 'MIDNIGHT CITY',
+    artists: 'M83',
+    language: 'english',
+    genre: 'english_roadtrip',
+    energy: 8,
+    hookStart: '1:10',
+    hookEnd: '2:02',
+    hookStartSec: 70,
+    hookEndSec: 122,
+    youtubeId: 'dX3k_QDnzHE',
+    bpm: 105,
+    nightPhases: ['road_trip', 'warming_up', 'winding_down'],
+  },
+  {
+    id: 'trk-rt-19',
+    title: 'SUMMER',
+    artists: 'Calvin Harris',
+    language: 'english',
+    genre: 'english_roadtrip',
+    energy: 9,
+    hookStart: '0:45',
+    hookEnd: '1:36',
+    hookStartSec: 45,
+    hookEndSec: 96,
+    youtubeId: 'ebXbLfLACGM',
+    bpm: 128,
+    nightPhases: ['road_trip', 'peak', 'only_bangers'],
   },
 ];
 
@@ -788,11 +1091,21 @@ export function generatePartySet(
     return chosenForThisLang.includes(song.genre);
   });
 
-  // Sort or prioritize by night phase while keeping screenshot tracks at the top when matching
-  const phaseMatches = filtered.filter((song) => song.nightPhases.includes(nightPhase));
-  const otherMatches = filtered.filter((song) => !song.nightPhases.includes(nightPhase));
+  // When nightPhase is 'road_trip', put dedicated roadtrip genre tracks first, then phase matches
+  const roadTripGenreTracks =
+    nightPhase === 'road_trip'
+      ? filtered.filter((song) => song.genre.endsWith('_roadtrip'))
+      : [];
+  const phaseMatches = filtered.filter(
+    (song) =>
+      song.nightPhases.includes(nightPhase) && !roadTripGenreTracks.includes(song)
+  );
+  const otherMatches = filtered.filter(
+    (song) =>
+      !song.nightPhases.includes(nightPhase) && !roadTripGenreTracks.includes(song)
+  );
 
-  const combined = [...phaseMatches, ...otherMatches];
+  const combined = [...roadTripGenreTracks, ...phaseMatches, ...otherMatches];
   const finalTracks = combined.length > 0 ? combined : SONG_CATALOG.slice(0, 18);
 
   // Calculate realistic pool count matching the screenshots (e.g., 292 songs · about 336 minutes with the cuts)

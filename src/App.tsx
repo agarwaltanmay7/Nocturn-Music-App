@@ -29,6 +29,7 @@ import {
   ArrowUpRight,
   ChevronUp,
   Zap,
+  Car,
 } from 'lucide-react';
 import {
   LANGUAGES,
@@ -63,9 +64,9 @@ import {
 type WizardStep = 1 | 2 | 3 | 4 | 'playlist';
 
 const LANGUAGE_SUBTITLES: Record<LanguageId, string> = {
-  hindi: 'Bollywood club anthems, timeless retro hooks & late-night sufi',
-  punjabi: 'High-impact bhangra drops, UK-Punjabi bass & desi hip-hop',
-  english: 'Mainfloor house, throwback pop icons & late-night R&B cuts',
+  hindi: 'Bollywood club anthems, car road trip singalongs, retro hooks & sufi',
+  punjabi: 'Highway gedi road trip bass, bhangra drops & desi hip-hop',
+  english: 'Sunset highway road trip anthems, mainfloor house & throwback pop',
   tamil_telugu: 'High-tempo kuthu percussion & mass dancefloor hooks',
   garba_gujarati: 'Festival dhol peaks, raas garba & modern folk fusion',
 };
@@ -73,6 +74,10 @@ const LANGUAGE_SUBTITLES: Record<LanguageId, string> = {
 const NIGHT_PHASE_META: Record<NightPhaseId, { bpmRange: string; cueStyle: string }> = {
   warming_up: { bpmRange: '100–118 BPM', cueStyle: 'Smooth 50s vocal & groove build' },
   peak: { bpmRange: '118–136 BPM', cueStyle: 'Instant chorus drop, zero dead air' },
+  road_trip: {
+    bpmRange: '96–130 BPM',
+    cueStyle: 'Highway cruise, gedi bass & singalong hooks',
+  },
   winding_down: { bpmRange: '90–110 BPM', cueStyle: 'Extended melodic & acoustic hooks' },
   only_bangers: { bpmRange: '122–148 BPM', cueStyle: 'Strict peak-energy hook cuts only' },
 };
@@ -168,6 +173,18 @@ export default function App() {
     partySynth.stop();
     setStep('playlist');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // 1-Tap Quick Preset: Launch Hindi + Punjabi + English Car Road Trip Mix
+  const handleLaunchRoadTripMix = () => {
+    hapticAction();
+    const rtLangs: LanguageId[] = ['hindi', 'punjabi', 'english'];
+    const rtGenres: string[] = ['hindi_roadtrip', 'punjabi_roadtrip', 'english_roadtrip'];
+    setSelectedLanguages(rtLangs);
+    setSelectedGenres(rtGenres);
+    setNightPhase('road_trip');
+    buildAndOpenSet(rtLangs, rtGenres, 'road_trip', crowdSize);
+    showToast('Car Road Trip Mix loaded (Hindi · Punjabi · English)');
   };
 
   // Pure-Audio Engine synchronization (zero video overhead)
@@ -1047,20 +1064,32 @@ export default function App() {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedLanguages.length === 0) {
-                      setSelectedLanguages(['hindi']);
-                    }
-                    setStep(2);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="hidden md:inline-flex px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
-                >
-                  <span>Next: Sonic Styles</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleLaunchRoadTripMix}
+                    className="min-h-[42px] px-4 sm:px-5 py-2.5 rounded-xl border border-[#E5A93C]/50 bg-[#E5A93C]/10 hover:bg-[#E5A93C]/20 text-[#E5A93C] text-xs sm:text-sm font-bold uppercase tracking-wider transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                    title="Instant Car Road Trip Mix with Hindi, Punjabi, and English highway anthems"
+                  >
+                    <Car className="w-4 h-4" />
+                    <span>Car Road Trip Mix (Hindi · Punjabi · English)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedLanguages.length === 0) {
+                        setSelectedLanguages(['hindi']);
+                      }
+                      setStep(2);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="hidden md:inline-flex px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
+                  >
+                    <span>Next: Sonic Styles</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Language Cards Grid (Clean & Compact on Smartphones, Full Editorial Detail on Desktop) */}
@@ -1599,6 +1628,20 @@ export default function App() {
                   <Zap className="w-3.5 h-3.5 fill-[#070709]" />
                   <span>Peak Drop</span>
                 </motion.button>
+
+                <button
+                  type="button"
+                  onClick={handleLaunchRoadTripMix}
+                  className={`min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    nightPhase === 'road_trip'
+                      ? 'border-[#E5A93C] bg-[#E5A93C]/20 text-[#E5A93C]'
+                      : 'border-white/15 hover:border-[#E5A93C] bg-[#0E1016] text-[#F5F3EF] hover:text-[#E5A93C]'
+                  }`}
+                  title="Load Hindi, Punjabi & English Car Road Trip Mix"
+                >
+                  <Car className="w-3.5 h-3.5 text-[#E5A93C]" />
+                  <span>Road Trip Mix</span>
+                </button>
 
                 <button
                   type="button"

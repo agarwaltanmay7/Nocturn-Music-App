@@ -62,6 +62,13 @@ const TRENDING_QUERY_SEEDS: Record<LanguageId, Record<string, string[]>> = {
       'Amit Trivedi Qala Sufi',
       'Javed Ali Sufi',
     ],
+    hindi_roadtrip: [
+      'Ilahi Arijit Singh',
+      'Zindagi Na Milegi Dobara songs',
+      'Dil Chahta Hai Shankar Ehsaan Loy',
+      'Lucky Ali Hairat Safarnama',
+      'Patakha Guddi Highway',
+    ],
   },
   punjabi: {
     default: [
@@ -70,6 +77,13 @@ const TRENDING_QUERY_SEEDS: Record<LanguageId, Record<string, string[]>> = {
       'AP Dhillon Shinda Kahlon',
       'Shubh Punjabi hit',
       'Sidhu Moose Wala',
+    ],
+    punjabi_roadtrip: [
+      'Sidhu Moose Wala 295',
+      'AP Dhillon Excuses Brown Munde',
+      'Shubh We Rollin Elevated',
+      'Karan Aujla 52 Bars',
+      'Diljit Dosanjh GOAT Born To Shine',
     ],
     punjabi_dance: [
       'Diljit Dosanjh dance party',
@@ -101,6 +115,13 @@ const TRENDING_QUERY_SEEDS: Record<LanguageId, Record<string, string[]>> = {
       'Dua Lipa Calvin Harris',
       'Travis Scott Drake hit',
       'Charli xcx Sabrina Carpenter',
+    ],
+    english_roadtrip: [
+      'The Weeknd Blinding Lights Starboy',
+      'Coldplay Adventure of a Lifetime',
+      'M83 Midnight City',
+      'Walk The Moon Shut Up and Dance',
+      'Calvin Harris Summer Feel So Close',
     ],
     english_dance: [
       'Calvin Harris Dua Lipa',
@@ -289,7 +310,7 @@ function inferGenreAndMetrics(
     energy: Math.min(10, Math.max(3, baseEnergy)),
     hookStartSec,
     hookEndSec,
-    nightPhases: ['warming_up', 'peak', 'only_bangers', 'winding_down'],
+    nightPhases: ['warming_up', 'peak', 'only_bangers', 'winding_down', 'road_trip'],
   };
 }
 
