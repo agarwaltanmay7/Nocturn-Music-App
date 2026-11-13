@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Smartphone, Share, PlusSquare, CheckCircle2 } from 'lucide-react';
+import { X, Smartphone, Share, PlusSquare, CheckCircle2, Download, WifiOff } from 'lucide-react';
+import { hapticTap } from '../utils/haptics';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -60,6 +61,79 @@ export function useMobileInstall() {
   };
 }
 
+export function useOnlineStatus() {
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  return isOnline;
+}
+
+export const OfflineIndicator: React.FC = () => {
+  const isOnline = useOnlineStatus();
+
+  if (isOnline) return null;
+
+  return (
+    <div className="fixed bottom-16 sm:bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full bg-amber-500/95 px-3.5 py-1.5 text-xs font-semibold text-[#070709] shadow-lg">
+      <WifiOff className="w-3.5 h-3.5 shrink-0" />
+      <span>Offline Mode — Synth Engine &amp; Saved Mixes Active</span>
+    </div>
+  );
+};
+
+interface PWAInstallButtonProps {
+  onOpenInstallGuide: () => void;
+  compact?: boolean;
+}
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  onOpenInstallGuide,
+  compact = false,
+}) => {
+  const { canPromptAndroidInstall, isInstalled, triggerInstall } = useMobileInstall();
+
+  if (isInstalled) {
+    return null;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        hapticTap();
+        if (canPromptAndroidInstall) {
+          await triggerInstall();
+        } else {
+          onOpenInstallGuide();
+        }
+      }}
+      className={
+        compact
+          ? 'min-h-[36px] px-2.5 py-1.5 rounded-lg border border-white/15 hover:border-[#E5A93C] bg-white/[0.04] text-[11px] font-semibold text-zinc-200 hover:text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0'
+          : 'px-3 py-1.5 rounded-xl border border-[#E5A93C]/40 bg-[#E5A93C]/10 hover:bg-[#E5A93C]/20 text-xs font-semibold text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0'
+      }
+      title="Install NOCTURN to your Phone Home Screen for full-screen standalone mode"
+    >
+      <Download className="w-3.5 h-3.5 text-[#E5A93C] shrink-0" />
+      <span>Install App</span>
+    </button>
+  );
+};
+
 interface MobileInstallModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -103,14 +177,14 @@ export const MobileInstallModal: React.FC<MobileInstallModalProps> = ({
 
             <div className="flex items-center gap-2 text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
               <Smartphone className="w-4 h-4" />
-              <span>IPHONE &amp; ANDROID READY</span>
+              <span>INSTALL AS PHONE APP</span>
             </div>
 
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F3EF] mt-2">
-              Mobile Party Deck Mode
+              Full-Screen Phone App
             </h2>
             <p className="text-zinc-400 text-sm mt-2 leading-relaxed">
-              NOCTURN is engineered for iPhones and Androids plugged into Bluetooth or Aux speakers—with Lock-Screen controls, swipe-to-skip gestures, and screen wake lock.
+              Install NOCTURN onto your iPhone or Android home screen for full-screen standalone playback, Car Bluetooth &amp; Lock-Screen controls, and Screen Wake Lock.
             </p>
 
             {/* Built-in Mobile Capabilities */}
@@ -118,19 +192,19 @@ export const MobileInstallModal: React.FC<MobileInstallModalProps> = ({
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#E5A93C] shrink-0" />
                 <span>
-                  <strong>iOS &amp; Android Lock Screen Controls:</strong> Skip hooks and pause directly from your lock screen or Dynamic Island.
+                  <strong>Lock Screen &amp; Car Bluetooth Controls:</strong> Skip songs and pause from your phone lock screen, AirPods, or CarPlay / Android Auto.
                 </span>
               </div>
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#E5A93C] shrink-0" />
                 <span>
-                  <strong>Swipe Deck Gestures:</strong> Swipe left/right on the player deck to skip or rewind tracks one-handed.
+                  <strong>Keep Screen Awake Mode:</strong> Keeps your phone display awake on a car dashboard or party table while music plays.
                 </span>
               </div>
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-[#E5A93C] shrink-0" />
                 <span>
-                  <strong>Screen Wake Lock:</strong> Keeps your phone awake while the set is actively playing.
+                  <strong>Auto-Save &amp; Offline Synth Fallback:</strong> Automatically saves your active playlist and custom mixes on your phone.
                 </span>
               </div>
             </div>
@@ -146,9 +220,10 @@ export const MobileInstallModal: React.FC<MobileInstallModalProps> = ({
                   await triggerInstall();
                   onClose();
                 }}
-                className="mt-6 w-full min-h-[48px] rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
+                className="mt-6 w-full min-h-[48px] rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2"
               >
-                Install App to Home Screen
+                <Download className="w-4 h-4" />
+                <span>Install App to Home Screen</span>
               </button>
             ) : (
               <div className="mt-5 p-4 rounded-xl bg-[#13151E] border border-white/[0.07]">
@@ -165,7 +240,7 @@ export const MobileInstallModal: React.FC<MobileInstallModalProps> = ({
                   <li className="flex items-center gap-2">
                     <PlusSquare className="w-4 h-4 text-[#E5A93C] shrink-0" />
                     <span>
-                      2. Select <strong>Add to Home Screen</strong> for full-screen standalone club mode.
+                      2. Select <strong>Add to Home Screen</strong> for full-screen standalone app mode.
                     </span>
                   </li>
                 </ol>

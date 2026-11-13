@@ -14,9 +14,10 @@ import {
   Sparkles,
   Disc3,
   Zap,
+  Airplay,
 } from 'lucide-react';
 import { SongTrack } from '../data/songs';
-import { PlaybackSource } from '../utils/audioSynth';
+import { partySynth, PlaybackSource } from '../utils/audioSynth';
 import { ChameleonTheme } from '../utils/colorExtractor';
 import { AcousticDeckVisualizer } from './AcousticDeckVisualizer';
 import { HookWaveformScrubber } from './HookWaveformScrubber';
@@ -76,6 +77,7 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
   onEmergencyPeakDrop,
 }) => {
   const [dragDownY, setDragDownY] = useState(0);
+  const [showAirPlayTip, setShowAirPlayTip] = useState(false);
   const startYRef = useRef<number | null>(null);
 
   const handleHeaderTouchStart = (e: React.TouchEvent) => {
@@ -101,6 +103,14 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
     startYRef.current = null;
   };
 
+  const handleAirPlayTap = () => {
+    hapticTap();
+    const openedNativePicker = partySynth.triggerAirPlayPicker();
+    if (!openedNativePicker) {
+      setShowAirPlayTip((v) => !v);
+    }
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -119,14 +129,14 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
             className="sm:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md"
           />
 
-          {/* Full-Screen Expandable Now Playing Bottom Sheet */}
+          {/* Full-Screen Expandable Now Playing Bottom Sheet (Respects iPhone Dynamic Island Safe Area) */}
           <motion.div
             key="np-sheet"
             initial={{ y: '100%' }}
             animate={{ y: dragDownY }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 340, damping: 34 }}
-            className="sm:hidden fixed inset-x-0 bottom-0 top-3 z-50 rounded-t-3xl bg-[#090A0F] border-t border-white/15 flex flex-col justify-between overflow-y-auto no-scrollbar pb-safe shadow-[0_-24px_80px_rgba(0,0,0,0.92)]"
+            className="sm:hidden fixed inset-x-0 bottom-0 top-safe-sheet z-50 rounded-t-[28px] ios-material border-t border-white/15 flex flex-col justify-between overflow-y-auto no-scrollbar pb-safe shadow-[0_-24px_80px_rgba(0,0,0,0.92)]"
             style={{
               borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.45)`,
             }}
@@ -135,19 +145,19 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
             <div
               className="pointer-events-none absolute inset-x-0 top-0 h-96 transition-all duration-1000"
               style={{
-                opacity: isPlaying ? 0.38 : 0.2,
-                background: `radial-gradient(80% 70% at 50% 12%, rgba(${chameleonTheme.primaryRgb}, 0.35) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.14) 55%, rgba(9, 10, 15, 0) 100%)`,
+                opacity: isPlaying ? 0.42 : 0.22,
+                background: `radial-gradient(80% 70% at 50% 12%, rgba(${chameleonTheme.primaryRgb}, 0.38) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.16) 55%, rgba(9, 10, 15, 0) 100%)`,
               }}
             />
 
-            {/* Top Pull-Down Handle & Header Bar */}
+            {/* Top Pull-Down Handle & Header Bar (All buttons >= 44x44pt per Apple HIG) */}
             <div
               onTouchStart={handleHeaderTouchStart}
               onTouchMove={handleHeaderTouchMove}
               onTouchEnd={handleHeaderTouchEnd}
               className="relative z-10 px-4 pt-2.5 pb-2 select-none"
             >
-              <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-2.5" />
+              <div className="w-10 h-1.5 rounded-full bg-white/25 mx-auto mb-2.5" />
 
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -157,46 +167,85 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
                     onClose();
                   }}
                   aria-label="Minimize Now Playing sheet"
-                  className="w-10 h-10 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-zinc-300 active:scale-95 transition-transform cursor-pointer"
+                  className="w-11 h-11 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-zinc-200 active:scale-95 transition-transform cursor-pointer shrink-0"
                 >
                   <ChevronDown className="w-5 h-5" />
                 </button>
 
                 <div className="text-center min-w-0 flex-1 px-2">
                   <div
-                    className="flex items-center justify-center gap-1.5 text-[10px] font-mono-tabular uppercase tracking-widest truncate"
+                    className="flex items-center justify-center gap-1.5 text-[11px] font-semibold truncate"
                     style={{ color: chameleonTheme.primaryHex }}
                   >
-                    <Disc3 className={`w-3 h-3 shrink-0 ${isPlaying ? 'animate-spin' : ''}`} />
-                    <span className="truncate">{lastActionLabel}</span>
+                    <Disc3 className={`w-3.5 h-3.5 shrink-0 ${isPlaying ? 'animate-spin' : ''}`} />
+                    <span className="truncate">
+                      {isPlaying ? 'Playing Chorus Hook' : 'Paused'}
+                    </span>
                   </div>
-                  <div className="text-[11px] font-mono-tabular text-zinc-400 mt-0.5">
-                    TRACK #{String(currentTrackIndex + 1).padStart(2, '0')} OF{' '}
-                    {String(totalTracks).padStart(2, '0')} · {currentTrack.bpm} BPM
+                  <div className="text-[11px] text-zinc-400 mt-0.5">
+                    Song {currentTrackIndex + 1} of {totalTracks} · {lastActionLabel}
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap();
-                    onToggleAudioMode();
-                  }}
-                  className="h-10 px-3 rounded-xl bg-white/[0.05] border border-white/10 text-[10px] font-mono-tabular uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer shrink-0"
-                >
-                  {audioMode === 'stream' ? (
-                    <>
-                      <Headphones className="w-3.5 h-3.5 text-[#E5A93C]" />
-                      <span>AAC</span>
-                    </>
-                  ) : (
-                    <>
-                      <Radio className="w-3.5 h-3.5 text-[#E5A93C]" />
-                      <span>Synth</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleAirPlayTap}
+                    aria-label="AirPlay & Bluetooth Audio Output"
+                    className={`w-11 h-11 rounded-2xl border flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
+                      showAirPlayTip
+                        ? 'bg-[#E5A93C]/20 border-[#E5A93C] text-[#E5A93C]'
+                        : 'bg-white/[0.06] border-white/10 text-zinc-200'
+                    }`}
+                    title="AirPlay & Car Bluetooth Output"
+                  >
+                    <Airplay className="w-4 h-4 text-[#E5A93C]" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap();
+                      onToggleAudioMode();
+                    }}
+                    className="h-11 px-3 rounded-2xl bg-white/[0.06] border border-white/10 text-[11px] font-mono-tabular uppercase tracking-wider text-zinc-200 flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer shrink-0"
+                  >
+                    {audioMode === 'stream' ? (
+                      <>
+                        <Headphones className="w-3.5 h-3.5 text-[#E5A93C]" />
+                        <span>AAC</span>
+                      </>
+                    ) : (
+                      <>
+                        <Radio className="w-3.5 h-3.5 text-[#E5A93C]" />
+                        <span>Synth</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
+
+              {/* Collapsible iPhone AirPlay / Bluetooth & Silent-Switch Tip Banner */}
+              <AnimatePresence>
+                {showAirPlayTip && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-2.5 p-3 rounded-2xl bg-[#121520]/95 border border-[#E5A93C]/35 text-xs text-zinc-300 leading-relaxed">
+                      <div className="font-semibold text-[#E5A93C]">
+                        iPhone AirPlay, Car Bluetooth &amp; Silent Switch Tip
+                      </div>
+                      <p className="mt-1 text-[11px] text-zinc-300">
+                        • To switch between <strong>iPhone Speaker, AirPods, CarPlay, or Bluetooth</strong>, swipe down <strong>Control Center</strong> and tap the <strong>AirPlay</strong> icon.
+                        <br />• AAC songs play even when your iPhone Ringer switch is on Silent. If using <strong>Offline Synth</strong> mode, flip the physical Silent switch ON.
+                      </p>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Centerpiece Motorized Vinyl Deck & 24-Band Spectrum Visualizer */}
@@ -225,14 +274,14 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
                   <p className="text-sm text-zinc-400 truncate mt-0.5">
                     {currentTrack.artists}
                   </p>
-                  <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-zinc-500 mt-1">
-                    <span className="uppercase text-zinc-300">{currentTrack.language}</span>
-                    <span>·</span>
-                    <span>{currentTrack.genre}</span>
+                  <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-zinc-400 mt-1">
+                    <span className="uppercase text-zinc-200">{currentTrack.language}</span>
                     <span>·</span>
                     <span style={{ color: chameleonTheme.primaryHex }}>
                       Energy {currentTrack.energy}/10
                     </span>
+                    <span>·</span>
+                    <span>AirPlay &amp; Lock Screen Ready</span>
                   </div>
                 </div>
               </div>
@@ -255,7 +304,7 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
 
             {/* Bottom Thumb-Zone Transport Deck + Up Next Transition Audition */}
             <div className="relative z-10 px-4 pt-2 pb-5">
-              {/* Main 5-Button Ergonomic Transport Row */}
+              {/* Main 5-Button Ergonomic Transport Row (All >= 44x44pt) */}
               <div className="flex items-center justify-between gap-3">
                 <button
                   type="button"
@@ -264,7 +313,7 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
                     onToggleMute();
                   }}
                   aria-label={isMuted ? 'Unmute' : 'Mute'}
-                  className="w-11 h-11 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-center text-zinc-300 active:scale-90 transition-transform cursor-pointer"
+                  className="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-zinc-300 active:scale-90 transition-transform cursor-pointer"
                 >
                   {isMuted ? (
                     <VolumeX className="w-4 h-4 text-amber-400" />
@@ -280,7 +329,7 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
                     onSkipPrev();
                   }}
                   aria-label="Previous Hook"
-                  className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-[#F5F3EF] active:scale-90 transition-transform cursor-pointer"
+                  className="w-12 h-12 rounded-2xl bg-white/[0.07] border border-white/10 flex items-center justify-center text-[#F5F3EF] active:scale-90 transition-transform cursor-pointer"
                 >
                   <SkipBack className="w-5 h-5" />
                 </button>
@@ -315,7 +364,7 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
                     onSkipNext();
                   }}
                   aria-label="Next Hook"
-                  className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-[#F5F3EF] active:scale-90 transition-transform cursor-pointer"
+                  className="w-12 h-12 rounded-2xl bg-white/[0.07] border border-white/10 flex items-center justify-center text-[#F5F3EF] active:scale-90 transition-transform cursor-pointer"
                 >
                   <SkipForward className="w-5 h-5" />
                 </button>
@@ -327,20 +376,19 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
                     onShuffle();
                   }}
                   aria-label="Shuffle Queue"
-                  className="w-11 h-11 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-center text-zinc-300 active:scale-90 transition-transform cursor-pointer"
+                  className="w-11 h-11 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-zinc-300 active:scale-90 transition-transform cursor-pointer"
                 >
                   <Shuffle className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Up Next, 1-Tap Transition Mix Audition & Emergency Banger Rescue Bar */}
-              <div className="mt-4 p-3 rounded-2xl bg-[#11131B] border border-white/[0.08] flex items-center justify-between gap-2.5">
+              {/* Up Next, 1-Tap Transition Mix Audition & Emergency Banger Rescue Bar (44pt buttons) */}
+              <div className="mt-4 p-3 rounded-2xl bg-[#11131B]/90 border border-white/[0.1] flex items-center justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
                   {nextTrack ? (
                     <>
-                      <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-zinc-500 truncate">
-                        UP NEXT · {nextTrack.bpm} BPM (Δ
-                        {Math.abs(nextTrack.bpm - currentTrack.bpm)} BPM)
+                      <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-zinc-400 truncate">
+                        UP NEXT IN QUEUE
                       </div>
                       <div className="text-xs font-display font-bold text-[#F5F3EF] truncate mt-0.5">
                         {nextTrack.title}{' '}
@@ -364,9 +412,9 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
                         hapticAction();
                         onAuditionNextMix();
                       }}
-                      className="min-h-[38px] px-2.5 py-2 rounded-xl bg-white/[0.05] border border-white/15 text-zinc-200 text-[10px] font-mono-tabular font-semibold uppercase tracking-wider inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer shrink-0"
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-zinc-200 text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-1 active:scale-95 transition-transform cursor-pointer shrink-0"
                     >
-                      <Sparkles className="w-3 h-3 text-[#E5A93C]" />
+                      <Sparkles className="w-3.5 h-3.5 text-[#E5A93C]" />
                       <span>Mix</span>
                     </button>
                   )}
@@ -377,11 +425,11 @@ export const NowPlayingSheet: React.FC<NowPlayingSheetProps> = ({
                       hapticAction();
                       onEmergencyPeakDrop();
                     }}
-                    className="min-h-[38px] px-3 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-[10px] font-mono-tabular font-extrabold uppercase tracking-wider inline-flex items-center gap-1 shadow-[0_0_20px_rgba(229,169,60,0.4)] active:scale-95 transition-transform cursor-pointer shrink-0"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-[11px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 shadow-[0_0_20px_rgba(229,169,60,0.4)] active:scale-95 transition-transform cursor-pointer shrink-0"
                     title="Immediately drop a 9–10/10 energy crowd-pleaser in your selected languages"
                   >
                     <Zap className="w-3.5 h-3.5 fill-[#070709]" />
-                    <span>Peak Drop</span>
+                    <span>Banger</span>
                   </button>
                 </div>
               </div>

@@ -235,41 +235,45 @@ export const SwipeableTrackRow: React.FC<SwipeableTrackRowProps> = ({
           </span>
 
           <div className="min-w-0 flex-1">
-            <div
-              className="font-display text-sm sm:text-xl font-bold tracking-tight truncate transition-colors duration-500"
-              style={{ color: isCurrent ? chameleonTheme.primaryHex : '#F5F3EF' }}
-            >
-              {track.title}
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="font-display text-sm sm:text-xl font-bold tracking-tight truncate transition-colors duration-500"
+                style={{ color: isCurrent ? chameleonTheme.primaryHex : '#F5F3EF' }}
+              >
+                {track.title}
+              </span>
+              {isCurrent && (
+                <span
+                  className="sm:hidden text-[11px] font-semibold shrink-0"
+                  style={{ color: chameleonTheme.primaryHex }}
+                >
+                  · {isPlaying ? 'Playing' : 'Paused'}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-zinc-400 truncate mt-0.5">
               <span className="truncate">{track.artists}</span>
-              <span aria-hidden="true" className="text-zinc-600 shrink-0">
+              <span aria-hidden="true" className="hidden sm:inline text-zinc-600 shrink-0">
                 ·
               </span>
-              <span className="font-mono-tabular text-[11px] sm:text-xs text-zinc-500 shrink-0">
+              <span className="hidden sm:inline font-mono-tabular text-xs text-zinc-500 shrink-0">
                 {track.bpm} BPM
               </span>
               {track.isLiveDrop && (
                 <>
-                  <span aria-hidden="true" className="text-zinc-600 shrink-0">
+                  <span aria-hidden="true" className="hidden sm:inline text-zinc-600 shrink-0">
                     ·
                   </span>
-                  <span className="font-mono-tabular text-[10px] sm:text-[11px] text-emerald-400 shrink-0">
+                  <span className="hidden sm:inline font-mono-tabular text-[11px] text-emerald-400 shrink-0">
                     {track.releaseYear ? `${track.releaseYear}` : 'NEW'}
                   </span>
                 </>
               )}
-              <span aria-hidden="true" className="sm:hidden text-zinc-600 shrink-0">
-                ·
-              </span>
-              <span className="sm:hidden font-mono-tabular text-[11px] text-[#E5A93C] shrink-0">
-                {track.hookStart}–{track.hookEnd}
-              </span>
             </div>
           </div>
         </div>
 
-        {/* Right: VU Energy Bars + Hook Timestamp Window (Desktop) + Reorder + Skip [X] */}
+        {/* Right: VU Energy Bars + Hook Timestamp Window (Desktop) + Reorder + 44x44pt Skip [X] */}
         <div className="flex items-center gap-1.5 sm:gap-8 shrink-0">
           <div className="hidden sm:block">
             <EnergyBars
@@ -320,7 +324,7 @@ export const SwipeableTrackRow: React.FC<SwipeableTrackRowProps> = ({
             }}
             aria-label={`Remove ${track.title} from set`}
             title="Skip / remove track from tonight's set"
-            className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

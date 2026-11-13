@@ -1,8 +1,8 @@
 // Apple Music / iTunes 256kbps AAC Hook Streaming Engine
 // Optimized for iPhones (iOS Safari) and Androids (Chrome / WebAPK):
 // - Automatic iOS Safari & Android touch-gesture AudioContext + HTMLAudioElement unlock
-// - Native Lock-Screen & Dynamic Island controls via navigator.mediaSession
-// - Screen Wake Lock API support so the party deck stays awake on mobile
+// - Full Lock-Screen, Dynamic Island, CarPlay & Android Auto controls + live scrubber position via navigator.mediaSession
+// - Persistent Screen Wake Lock API with automatic visibility re-acquisition for Car Dashboards & Party Tables
 // - Dual-storefront (IN + US) Apple Music 256kbps AAC preview lookup with next-track pre-fetching
 
 export type PlaybackSource = 'stream' | 'synth';
@@ -136,6 +136,7 @@ class AppleMusicHookEngine {
   private intervalId: number | null = null;
   private fadeIntervalId: number | null = null;
   private wakeLockSentinel: { release: () => Promise<void> } | null = null;
+  private keepScreenAwakeEnabled = true;
   private isPlaying = false;
   private isUnlocked = false;
   private step = 0;
@@ -160,6 +161,16 @@ class AppleMusicHookEngine {
       window.addEventListener('touchstart', unlockHandler, { passive: true });
       window.addEventListener('touchend', unlockHandler, { passive: true });
       window.addEventListener('click', unlockHandler, { passive: true });
+
+      // Automatically re-acquire Wake Lock when returning to the browser tab on a phone
+      document.addEventListener('visibilitychange', () => {
+        if (
+          document.visibilityState === 'visible' &&
+          (this.isPlaying || this.keepScreenAwakeEnabled)
+        ) {
+          this.requestWakeLock();
+        }
+      });
     }
   }
 
@@ -183,7 +194,6 @@ class AppleMusicHookEngine {
                 el.currentTime = 0;
               }
             }).catch(() => {
-              // Will retry on next explicit play button tap
               this.isUnlocked = false;
             });
           }
@@ -206,17 +216,35 @@ class AppleMusicHookEngine {
     }
   }
 
-  private async requestWakeLock() {
+  public async setKeepScreenAwake(enabled: boolean): Promise<boolean> {
+    this.keepScreenAwakeEnabled = enabled;
+    if (enabled) {
+      return await this.requestWakeLock();
+    } else {
+      await this.releaseWakeLock();
+      return false;
+    }
+  }
+
+  public isKeepScreenAwakeEnabled(): boolean {
+    return this.keepScreenAwakeEnabled;
+  }
+
+  public async requestWakeLock(): Promise<boolean> {
+    if (!this.keepScreenAwakeEnabled) return false;
     try {
       if (typeof navigator !== 'undefined' && 'wakeLock' in navigator) {
+        if (this.wakeLockSentinel) return true;
         const nav = navigator as unknown as {
           wakeLock: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
         };
         this.wakeLockSentinel = await nav.wakeLock.request('screen');
+        return true;
       }
     } catch {
-      // Wake Lock not supported or declined
+      // Wake Lock not supported or declined in low power mode
     }
+    return false;
   }
 
   private async releaseWakeLock() {
@@ -235,29 +263,70 @@ class AppleMusicHookEngine {
     artists: string;
     artworkUrl: string | null;
     isPlaying: boolean;
+    durationSec?: number;
+    positionSec?: number;
     onPlay: () => void;
     onPause: () => void;
     onNext: () => void;
     onPrev: () => void;
+    onSeekTo?: (sec: number) => void;
   }) {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: options.title,
         artist: options.artists,
-        album: 'NOCTURN · Tonight’s Party Set',
+        album: 'NOCTURN · Chorus Hook Mix',
         artwork: options.artworkUrl
           ? [
               { src: options.artworkUrl, sizes: '300x300', type: 'image/jpeg' },
               { src: options.artworkUrl, sizes: '600x600', type: 'image/jpeg' },
             ]
-          : [{ src: '/icon.svg', sizes: '512x512', type: 'image/svg+xml' }],
+          : [
+              { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+              { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+            ],
       });
       navigator.mediaSession.playbackState = options.isPlaying ? 'playing' : 'paused';
+
+      // Set live lock-screen / CarPlay / Android Auto progress bar position
+      if (
+        typeof navigator.mediaSession.setPositionState === 'function' &&
+        typeof options.durationSec === 'number' &&
+        options.durationSec > 0
+      ) {
+        const safeDur = Math.max(1, options.durationSec);
+        const safePos = Math.max(0, Math.min(safeDur, options.positionSec ?? 0));
+        navigator.mediaSession.setPositionState({
+          duration: safeDur,
+          playbackRate: 1,
+          position: safePos,
+        });
+      }
+
       navigator.mediaSession.setActionHandler('play', options.onPlay);
       navigator.mediaSession.setActionHandler('pause', options.onPause);
       navigator.mediaSession.setActionHandler('nexttrack', options.onNext);
       navigator.mediaSession.setActionHandler('previoustrack', options.onPrev);
+
+      if (options.onSeekTo) {
+        const handleSeek = options.onSeekTo;
+        navigator.mediaSession.setActionHandler('seekto', (details) => {
+          if (typeof details.seekTime === 'number') {
+            handleSeek(Math.max(0, Math.floor(details.seekTime)));
+          }
+        });
+        navigator.mediaSession.setActionHandler('seekforward', (details) => {
+          const offset = details.seekOffset || 10;
+          const cur = options.positionSec ?? 0;
+          handleSeek(cur + offset);
+        });
+        navigator.mediaSession.setActionHandler('seekbackward', (details) => {
+          const offset = details.seekOffset || 10;
+          const cur = options.positionSec ?? 0;
+          handleSeek(Math.max(0, cur - offset));
+        });
+      }
     } catch {
       // ignore unsupported MediaSession actions
     }
@@ -294,6 +363,22 @@ class AppleMusicHookEngine {
     } catch {
       // ignore if audio stream is not yet seekable
     }
+  }
+
+  public triggerAirPlayPicker(): boolean {
+    if (!this.audioEl) return false;
+    const webkitAudio = this.audioEl as HTMLAudioElement & {
+      webkitShowPlaybackTargetPicker?: () => void;
+    };
+    if (typeof webkitAudio.webkitShowPlaybackTargetPicker === 'function') {
+      try {
+        webkitAudio.webkitShowPlaybackTargetPicker();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
   }
 
   private clearFade() {
@@ -403,7 +488,9 @@ class AppleMusicHookEngine {
     this.isPlaying = false;
     this.clearFade();
     this.stopSynthOnly();
-    this.releaseWakeLock();
+    if (!this.keepScreenAwakeEnabled) {
+      this.releaseWakeLock();
+    }
     if (this.audioEl) {
       this.audioEl.pause();
       this.audioEl.ontimeupdate = null;

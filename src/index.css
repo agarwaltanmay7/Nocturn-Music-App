@@ -72,7 +72,20 @@
   will-change: transform;
 }
 
-/* iPhone & Android Safe Area Inset Utilities */
+/* Native iOS Vibrancy Materials (saturate 180% + blur 28px) */
+.ios-material {
+  background-color: rgba(16, 18, 26, 0.78);
+  -webkit-backdrop-filter: saturate(180%) blur(28px);
+  backdrop-filter: saturate(180%) blur(28px);
+}
+
+.ios-material-bar {
+  background-color: rgba(10, 11, 16, 0.84);
+  -webkit-backdrop-filter: saturate(190%) blur(30px);
+  backdrop-filter: saturate(190%) blur(30px);
+}
+
+/* iPhone Dynamic Island & Home Indicator Safe Area Inset Utilities */
 .pb-safe {
   padding-bottom: max(0.85rem, env(safe-area-inset-bottom, 0px));
 }
@@ -83,6 +96,14 @@
 
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+.top-safe-sheet {
+  top: max(0.75rem, env(safe-area-inset-top, 0px));
+}
+
+.bottom-above-ios-tab {
+  bottom: calc(3.85rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Hide scrollbars on horizontal mobile filter strips */

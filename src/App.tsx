@@ -30,6 +30,11 @@ import {
   ChevronUp,
   Zap,
   Car,
+  Bookmark,
+  Share2,
+  Sun,
+  Airplay,
+  Search,
 } from 'lucide-react';
 import {
   LANGUAGES,
@@ -45,7 +50,12 @@ import {
 import { EnergyBars } from './components/EnergyBars';
 import { SongListsModal } from './components/SongListsModal';
 import { SignInModal } from './components/SignInModal';
-import { MobileInstallModal } from './components/MobileInstallModal';
+import {
+  MobileInstallModal,
+  PWAInstallButton,
+  OfflineIndicator,
+} from './components/MobileInstallModal';
+import { SavedMixesModal, SavedCustomMix } from './components/SavedMixesModal';
 import { AcousticDeckVisualizer } from './components/AcousticDeckVisualizer';
 import { HookWaveformScrubber } from './components/HookWaveformScrubber';
 import { LiveMusicCrateBar } from './components/LiveMusicCrateBar';
@@ -82,22 +92,119 @@ const NIGHT_PHASE_META: Record<NightPhaseId, { bpmRange: string; cueStyle: strin
   only_bangers: { bpmRange: '122–148 BPM', cueStyle: 'Strict peak-energy hook cuts only' },
 };
 
+const ACTIVE_SESSION_STORAGE_KEY = 'nocturn_active_session_v1';
+const SAVED_MIXES_STORAGE_KEY = 'nocturn_saved_mixes_v1';
+
+interface PersistedSession {
+  selectedLanguages: LanguageId[];
+  selectedGenres: string[];
+  nightPhase: NightPhaseId;
+  crowdSize: CrowdSizeId;
+  playlist: SongTrack[];
+  currentTrackIndex: number;
+  updatedAt: number;
+}
+
+function loadPersistedSession(): PersistedSession | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedSession;
+    if (
+      parsed &&
+      Array.isArray(parsed.playlist) &&
+      parsed.playlist.length > 0 &&
+      Array.isArray(parsed.selectedLanguages)
+    ) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function loadInitialSavedMixes(): SavedCustomMix[] {
+  try {
+    const raw = localStorage.getItem(SAVED_MIXES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as SavedCustomMix[];
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  // Pre-seed 2 ready-to-play mixes on first launch
+  const roadTripTracks = generatePartySet(
+    ['hindi', 'punjabi', 'english'],
+    ['hindi_roadtrip', 'punjabi_roadtrip', 'english_roadtrip'],
+    'road_trip',
+    '10-20'
+  ).tracks;
+  const partyTracks = generatePartySet(
+    ['hindi', 'punjabi'],
+    [],
+    'only_bangers',
+    '10-20'
+  ).tracks;
+  return [
+    {
+      id: 'preset-road-trip',
+      name: 'Car Road Trip (Hindi · Punjabi · English)',
+      createdAt: 'Preset',
+      languages: ['hindi', 'punjabi', 'english'],
+      nightPhase: 'road_trip',
+      tracks: roadTripTracks,
+    },
+    {
+      id: 'preset-house-party',
+      name: 'House Party Non-Stop Bangers',
+      createdAt: 'Preset',
+      languages: ['hindi', 'punjabi'],
+      nightPhase: 'only_bangers',
+      tracks: partyTracks,
+    },
+  ];
+}
+
 export default function App() {
+  const initialSession = useMemo(() => loadPersistedSession(), []);
+
   // Wizard state
   const [step, setStep] = useState<WizardStep>(1);
-  const [selectedLanguages, setSelectedLanguages] = useState<LanguageId[]>(['hindi', 'punjabi']);
-  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
-  const [nightPhase, setNightPhase] = useState<NightPhaseId>('peak');
-  const [crowdSize, setCrowdSize] = useState<CrowdSizeId>('10-20');
+  const [selectedLanguages, setSelectedLanguages] = useState<LanguageId[]>(
+    () => initialSession?.selectedLanguages || ['hindi', 'punjabi']
+  );
+  const [selectedGenres, setSelectedGenres] = useState<string[]>(
+    () => initialSession?.selectedGenres || []
+  );
+  const [nightPhase, setNightPhase] = useState<NightPhaseId>(
+    () => initialSession?.nightPhase || 'peak'
+  );
+  const [crowdSize, setCrowdSize] = useState<CrowdSizeId>(
+    () => initialSession?.crowdSize || '10-20'
+  );
+  const [hasSavedSession, setHasSavedSession] = useState<boolean>(() => Boolean(initialSession));
 
   // Playlist & Player state
   const [playlist, setPlaylist] = useState<SongTrack[]>(() => {
+    if (initialSession && initialSession.playlist.length > 0) {
+      return initialSession.playlist;
+    }
     return generatePartySet(['hindi', 'punjabi'], [], 'peak', '10-20').tracks;
   });
   const [skippedTracks, setSkippedTracks] = useState<SongTrack[]>([]);
   const [poolStats, setPoolStats] = useState({ totalPoolSongs: 292, totalPoolMinutes: 336 });
   const [isApprovedAndPlaying, setIsApprovedAndPlaying] = useState(false);
-  const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(0);
+  const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(() => {
+    if (initialSession && typeof initialSession.currentTrackIndex === 'number') {
+      return Math.max(
+        0,
+        Math.min(initialSession.playlist.length - 1, initialSession.currentTrackIndex)
+      );
+    }
+    return 0;
+  });
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioMode, setAudioMode] = useState<PlaybackSource>('stream');
   const [resolvedSource, setResolvedSource] = useState<PlaybackSource>('stream');
@@ -115,11 +222,16 @@ export default function App() {
   const [auditioningTransitionIdx, setAuditioningTransitionIdx] = useState<number | null>(null);
   const auditionTimerRef = useRef<number | null>(null);
 
-  // Modals, Mobile Sheet & Toast state
+  // Modals, Mobile Sheet, Mobile Tune Drawer, Saved Mixes, Wake Lock & Toast state
   const [isSongListsOpen, setIsSongListsOpen] = useState(false);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
   const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
+  const [isSavedMixesOpen, setIsSavedMixesOpen] = useState(false);
   const [isNowPlayingSheetOpen, setIsNowPlayingSheetOpen] = useState(false);
+  const [isMobileTuneOpen, setIsMobileTuneOpen] = useState(false);
+  const [showMobileStylesAccordion, setShowMobileStylesAccordion] = useState(false);
+  const [savedMixes, setSavedMixes] = useState<SavedCustomMix[]>(() => loadInitialSavedMixes());
+  const [keepScreenAwake, setKeepScreenAwake] = useState<boolean>(true);
   const [toastBanner, setToastBanner] = useState<{ message: string; canUndo?: boolean } | null>(
     null
   );
@@ -191,6 +303,90 @@ export default function App() {
   useEffect(() => {
     partySynth.setMuted(isMuted);
   }, [isMuted]);
+
+  // Sync Screen Wake Lock toggle for Car Dashboards & Party Tables
+  useEffect(() => {
+    partySynth.setKeepScreenAwake(keepScreenAwake);
+  }, [keepScreenAwake]);
+
+  // Auto-save active playlist, languages, vibe, and song position to localStorage
+  useEffect(() => {
+    try {
+      if (playlist.length === 0) return;
+      const payload: PersistedSession = {
+        selectedLanguages,
+        selectedGenres,
+        nightPhase,
+        crowdSize,
+        playlist,
+        currentTrackIndex,
+        updatedAt: Date.now(),
+      };
+      localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [selectedLanguages, selectedGenres, nightPhase, crowdSize, playlist, currentTrackIndex]);
+
+  // Persist custom saved mixes to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVED_MIXES_STORAGE_KEY, JSON.stringify(savedMixes));
+    } catch {
+      // ignore storage errors
+    }
+  }, [savedMixes]);
+
+  // Parse shared WhatsApp / Deep Link URL parameters on initial load (?mix=1&langs=...&phase=...&tracks=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get('mix')) return;
+
+    const langsParam = params.get('langs');
+    const phaseParam = params.get('phase') as NightPhaseId | null;
+    const tracksParam = params.get('tracks');
+
+    const validLangIds = new Set<LanguageId>(LANGUAGES.map((l) => l.id));
+    const parsedLangs: LanguageId[] = langsParam
+      ? langsParam
+          .split(',')
+          .filter((l): l is LanguageId => validLangIds.has(l as LanguageId))
+      : ['hindi', 'punjabi'];
+
+    const effectiveLangs: LanguageId[] =
+      parsedLangs.length > 0 ? parsedLangs : ['hindi', 'punjabi'];
+    const validPhases = new Set<NightPhaseId>(NIGHT_PHASES.map((p) => p.id));
+    const effectivePhase: NightPhaseId =
+      phaseParam && validPhases.has(phaseParam) ? phaseParam : 'peak';
+
+    setSelectedLanguages(effectiveLangs);
+    setNightPhase(effectivePhase);
+
+    if (tracksParam) {
+      const requestedIds = tracksParam.split(',').filter(Boolean);
+      const trackMap = new Map(SONG_CATALOG.map((t) => [t.id, t]));
+      const matched = requestedIds
+        .map((id) => trackMap.get(id))
+        .filter((t): t is SongTrack => Boolean(t));
+
+      if (matched.length > 0) {
+        setPlaylist(matched);
+        setCurrentTrackIndex(0);
+        setStep('playlist');
+        showToast(`Loaded shared mix (${matched.length} songs)! Tap Start Playing Mix`);
+        window.history.replaceState({}, '', window.location.pathname);
+        return;
+      }
+    }
+
+    const generated = generatePartySet(effectiveLangs, [], effectivePhase, '10-20');
+    setPlaylist(generated.tracks);
+    setCurrentTrackIndex(0);
+    setStep('playlist');
+    showToast('Loaded shared mix! Tap Start Playing Mix');
+    window.history.replaceState({}, '', window.location.pathname);
+  }, []);
 
   // Pre-fetch current and next 2 tracks in Apple Music so skipping is instantaneous
   useEffect(() => {
@@ -698,14 +894,99 @@ export default function App() {
     );
   };
 
-  // Sync iOS Safari & Android Chrome Lock-Screen / Dynamic Island MediaSession
+  // Save current active playlist as a named mix
+  const handleSaveCurrentMix = (name: string) => {
+    const newMix: SavedCustomMix = {
+      id: `mix-${Date.now()}`,
+      name,
+      createdAt: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      languages: selectedLanguages.length > 0 ? selectedLanguages : ['hindi', 'punjabi'],
+      nightPhase,
+      tracks: playlist,
+    };
+    setSavedMixes((prev) => [newMix, ...prev]);
+    showToast(`Saved "${name}" to your mixes`);
+  };
+
+  // Load a saved mix and start playing
+  const handleLoadSavedMix = (mix: SavedCustomMix) => {
+    partySynth.unlockMobileAudio();
+    setSelectedLanguages(mix.languages);
+    setNightPhase(mix.nightPhase);
+    setPlaylist(mix.tracks);
+    setCurrentTrackIndex(0);
+    setHookElapsedSec(0);
+    setIsApprovedAndPlaying(true);
+    setIsPlaying(true);
+    setStep('playlist');
+    showToast(`Playing "${mix.name}"`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteSavedMix = (mixId: string) => {
+    setSavedMixes((prev) => prev.filter((m) => m.id !== mixId));
+    showToast('Removed saved mix');
+  };
+
+  // 1-Tap WhatsApp / Native Phone Share with Deep Link URL
+  const handleShareMix = async (targetMix?: SavedCustomMix) => {
+    hapticAction();
+    const tracksToShare = targetMix ? targetMix.tracks : playlist;
+    const langsToShare = targetMix ? targetMix.languages : selectedLanguages;
+    const phaseToShare = targetMix ? targetMix.nightPhase : nightPhase;
+    const mixTitle = targetMix
+      ? targetMix.name
+      : `NOCTURN ${NIGHT_PHASES.find((p) => p.id === phaseToShare)?.label || 'Party'} Mix`;
+
+    const trackIds = tracksToShare
+      .slice(0, 20)
+      .map((t) => t.id)
+      .join(',');
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const shareUrl = `${origin}/?mix=1&langs=${encodeURIComponent(
+      langsToShare.join(',')
+    )}&phase=${encodeURIComponent(phaseToShare)}&tracks=${encodeURIComponent(trackIds)}`;
+
+    const topSongsPreview = tracksToShare
+      .slice(0, 4)
+      .map((t, i) => `${i + 1}. ${t.title} — ${t.artists}`)
+      .join('\n');
+
+    const shareText = `🎧 ${mixTitle} (${tracksToShare.length} Chorus Hooks)\n${topSongsPreview}\n\nTap to play this exact mix on NOCTURN:`;
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: mixTitle,
+          text: shareText,
+          url: shareUrl,
+        });
+        showToast('Shared mix!');
+        return;
+      } catch {
+        // User cancelled or share failed; fall back to clipboard copy
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+      showToast('Mix link copied! Paste in WhatsApp or Messages');
+    } catch {
+      showToast('Share link ready');
+    }
+  };
+
+  // Sync iOS Safari, Android Chrome, CarPlay & Android Auto Lock-Screen MediaSession (including live position & scrubbing)
   useEffect(() => {
     if (!currentTrack) return;
+    const hookDur = Math.max(15, currentTrack.hookEndSec - currentTrack.hookStartSec);
     partySynth.updateMediaSession({
       title: currentTrack.title,
       artists: currentTrack.artists,
       artworkUrl: currentArtworkUrl,
       isPlaying,
+      durationSec: hookDur,
+      positionSec: hookElapsedSec,
       onPlay: () => {
         setIsApprovedAndPlaying(true);
         setIsPlaying(true);
@@ -719,8 +1000,12 @@ export default function App() {
       },
       onNext: handleSkipNext,
       onPrev: handleSkipPrev,
+      onSeekTo: (targetSec) => {
+        setHookElapsedSec(targetSec);
+        partySynth.seekTo(targetSec);
+      },
     });
-  }, [currentTrack, currentArtworkUrl, isPlaying]);
+  }, [currentTrack, currentArtworkUrl, isPlaying, hookElapsedSec]);
 
   // Horizontal touch swipe handler for iPhone & Android one-handed track skipping
   const handleDeckTouchStart = (e: React.TouchEvent) => {
@@ -800,21 +1085,22 @@ export default function App() {
       )}
 
       {/* =====================================================================
-          STRICT 3-ZONE TOP BAR CONTRACT
+          STRICT 3-ZONE TOP BAR CONTRACT (Dynamic Island Safe-Area Ready)
+          On iPhone (< 640px), primary navigation lives in the Bottom Tab Bar!
       ===================================================================== */}
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#070709]/85 border-b border-white/[0.07]">
+      <header className="sticky top-0 z-40 ios-material-bar pt-safe border-b border-white/[0.08]">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-10 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single text element wordmark */}
           <button
             type="button"
             onClick={resetWizard}
-            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#F5F3EF] whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#F5F3EF] whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] flex items-center"
           >
             NOCTURN
           </button>
 
-          {/* Zone 2: Navigation links (Compact on Mobile, Full on Desktop) */}
-          <nav className="flex items-center gap-4 sm:gap-7 text-xs sm:text-sm font-medium text-zinc-400">
+          {/* Zone 2: Desktop Navigation links (Hidden on iPhone where the Bottom Tab Bar is used) */}
+          <nav className="hidden sm:flex items-center gap-6 text-sm font-medium text-zinc-400">
             <button
               type="button"
               onClick={() => {
@@ -825,8 +1111,7 @@ export default function App() {
                 step !== 'playlist' ? 'text-[#F5F3EF] font-semibold' : ''
               }`}
             >
-              <span className="sm:hidden">Curate</span>
-              <span className="hidden sm:inline">Room Curator</span>
+              Room Curator
             </button>
             <button
               type="button"
@@ -843,8 +1128,7 @@ export default function App() {
               }}
               className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span className="sm:hidden">Vault</span>
-              <span className="hidden sm:inline">Master Vault</span>
+              Master Vault
             </button>
             <button
               type="button"
@@ -856,8 +1140,18 @@ export default function App() {
                 step === 'playlist' ? 'text-[#E5A93C] font-semibold' : ''
               }`}
             >
-              <span className="sm:hidden">Set ({playlist.length})</span>
-              <span className="hidden sm:inline">Tonight&apos;s Set</span>
+              Tonight&apos;s Set ({playlist.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setIsSavedMixesOpen(true);
+              }}
+              className="hover:text-[#E5A93C] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
+            >
+              <Bookmark className="w-3.5 h-3.5 text-[#E5A93C]" />
+              <span>Saved ({savedMixes.length})</span>
             </button>
             <button
               type="button"
@@ -868,12 +1162,16 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: 1 primary action */}
+          {/* Zone 3: Install App + Host Pass (44pt touch target on iOS) */}
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton
+              compact
+              onOpenInstallGuide={() => setIsMobileModalOpen(true)}
+            />
             <button
               type="button"
               onClick={() => setIsSignInOpen(true)}
-              className="min-h-[36px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#070709] bg-[#E5A93C] rounded-lg hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] sm:min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#070709] bg-[#E5A93C] rounded-xl hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               {userEmail ? userEmail.split('@')[0] : 'Host Pass'}
             </button>
@@ -1035,6 +1333,46 @@ export default function App() {
               ref={builderSectionRef}
               className="max-w-[1280px] mx-auto px-4 sm:px-10 py-5 sm:py-14 pb-24 sm:pb-28"
             >
+              {/* Instant Resume Last Mix Banner (Auto-saved in localStorage) */}
+              {hasSavedSession && playlist.length > 0 && (
+                <div className="mb-5 p-3.5 sm:p-4 rounded-2xl bg-[#12141E] border border-[#E5A93C]/40 flex flex-wrap items-center justify-between gap-3 shadow-[0_12px_36px_rgba(229,169,60,0.1)]">
+                  <div className="min-w-0">
+                    <div className="text-[10px] sm:text-xs font-mono-tabular uppercase tracking-wider text-[#E5A93C] font-semibold">
+                      AUTO-SAVED ON YOUR PHONE · READY TO RESUME
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold text-[#F5F3EF] truncate mt-0.5">
+                      Song {currentTrackIndex + 1} of {playlist.length}:{' '}
+                      {playlist[currentTrackIndex]?.title || playlist[0].title}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticAction();
+                        partySynth.unlockMobileAudio();
+                        setIsApprovedAndPlaying(true);
+                        setIsPlaying(true);
+                        setStep('playlist');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-[#070709]" />
+                      <span>Resume Mix</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHasSavedSession(false)}
+                      className="w-11 h-11 rounded-xl border border-white/10 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+                      aria-label="Dismiss resume banner"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Step Progress Bar */}
               <div className="flex items-center justify-between gap-2 pb-3 sm:pb-6 border-b border-white/[0.07] overflow-x-auto no-scrollbar">
                 <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-mono-tabular whitespace-nowrap">
@@ -1170,22 +1508,164 @@ export default function App() {
                 })}
               </div>
 
-              {/* Smartphone Thumb-Zone Sticky Continue CTA */}
-              <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 px-4 pt-2 pb-safe bg-gradient-to-t from-[#070709] via-[#070709]/95 to-transparent pointer-events-none">
+              {/* ===============================================================
+                  SMARTPHONE 1-SCREEN "PICK & PLAY" VIBE SELECTOR (< 640px)
+                  Lets phone users pick Languages + Vibe on ONE screen and play!
+              =============================================================== */}
+              <div className="md:hidden mt-6 pt-5 border-t border-white/[0.08]">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-lg font-bold text-[#F5F3EF]">
+                    02. Pick the Vibe
+                  </h3>
+                  <span className="text-xs text-zinc-400">Tap one</span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      id: 'peak' as NightPhaseId,
+                      title: 'House Party',
+                      sub: 'Dancefloor hits',
+                    },
+                    {
+                      id: 'road_trip' as NightPhaseId,
+                      title: 'Car Road Trip',
+                      sub: 'Highway singalongs',
+                    },
+                    {
+                      id: 'only_bangers' as NightPhaseId,
+                      title: 'Only Bangers',
+                      sub: 'Non-stop high energy',
+                    },
+                    {
+                      id: 'warming_down_proxy' as unknown as NightPhaseId,
+                      realId: 'warming_up' as NightPhaseId,
+                      title: 'Chill / Warm Up',
+                      sub: 'Smooth & melodic',
+                    },
+                  ].map((vibeItem) => {
+                    const targetPhase =
+                      'realId' in vibeItem && vibeItem.realId ? vibeItem.realId : vibeItem.id;
+                    const isSelected = nightPhase === targetPhase;
+                    return (
+                      <button
+                        key={vibeItem.title}
+                        type="button"
+                        onClick={() => {
+                          hapticTap();
+                          setNightPhase(targetPhase);
+                          if (targetPhase === 'road_trip') {
+                            setSelectedGenres([
+                              'hindi_roadtrip',
+                              'punjabi_roadtrip',
+                              'english_roadtrip',
+                            ]);
+                          } else {
+                            setSelectedGenres([]);
+                          }
+                        }}
+                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-[#E5A93C] bg-[#E5A93C]/15 text-[#F5F3EF]'
+                            : 'border-white/[0.08] bg-[#0C0D12] text-zinc-300'
+                        }`}
+                      >
+                        <div className="font-display text-sm font-bold text-[#F5F3EF] flex items-center justify-between">
+                          <span>{vibeItem.title}</span>
+                          {isSelected && <Check className="w-4 h-4 text-[#E5A93C]" />}
+                        </div>
+                        <div className="text-[11px] text-zinc-400 mt-0.5">{vibeItem.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Optional Collapsible Style Filter on Smartphones */}
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap();
+                      setShowMobileStylesAccordion((v) => !v);
+                    }}
+                    className="text-xs text-zinc-400 hover:text-[#E5A93C] underline underline-offset-4 cursor-pointer"
+                  >
+                    {showMobileStylesAccordion
+                      ? 'Hide specific music styles'
+                      : '+ Optional: Pick specific styles (Dance, Retro, Romantic...)'}
+                  </button>
+
+                  {showMobileStylesAccordion && (
+                    <div className="mt-3 p-3.5 rounded-2xl bg-[#0C0D12] border border-white/[0.08] space-y-3">
+                      {step2LanguageConfigs.map((langCfg) => (
+                        <div key={langCfg.id}>
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            {langCfg.label}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {langCfg.genres.map((g) => {
+                              const active = selectedGenres.includes(g.id);
+                              return (
+                                <button
+                                  key={g.id}
+                                  type="button"
+                                  onClick={() => {
+                                    hapticTap();
+                                    toggleGenre(g.id);
+                                  }}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                                    active
+                                      ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709] font-semibold'
+                                      : 'border-white/10 bg-white/[0.03] text-zinc-300'
+                                  }`}
+                                >
+                                  {g.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Smartphone Thumb-Zone 1-Tap "Start Playing Mix" Sticky CTA (Sits cleanly above iOS Bottom Tab Bar) */}
+              <div className="md:hidden fixed bottom-above-ios-tab left-0 right-0 z-30 px-4 pt-2 pb-2 bg-gradient-to-t from-[#070709] via-[#070709]/95 to-transparent pointer-events-none">
                 <button
                   type="button"
                   onClick={() => {
-                    triggerHaptic(12);
+                    hapticAction();
+                    partySynth.unlockMobileAudio();
+                    const effectiveLangs: LanguageId[] =
+                      selectedLanguages.length > 0 ? selectedLanguages : ['hindi', 'punjabi'];
                     if (selectedLanguages.length === 0) {
-                      setSelectedLanguages(['hindi']);
+                      setSelectedLanguages(effectiveLangs);
                     }
-                    setStep(2);
+                    const result = generatePartySet(
+                      effectiveLangs,
+                      selectedGenres,
+                      nightPhase,
+                      crowdSize
+                    );
+                    setPlaylist(result.tracks);
+                    setSkippedTracks([]);
+                    setPoolStats({
+                      totalPoolSongs: result.totalPoolSongs,
+                      totalPoolMinutes: result.totalPoolMinutes,
+                    });
+                    setCurrentTrackIndex(0);
+                    setHookElapsedSec(0);
+                    setIsApprovedAndPlaying(true);
+                    setIsPlaying(true);
+                    setStep('playlist');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="pointer-events-auto w-full min-h-[50px] rounded-2xl bg-[#E5A93C] text-[#070709] text-xs font-extrabold uppercase tracking-wider shadow-[0_12px_40px_rgba(229,169,60,0.35)] flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
+                  className="pointer-events-auto w-full min-h-[52px] rounded-2xl bg-[#E5A93C] text-[#070709] text-sm font-extrabold uppercase tracking-wider shadow-[0_12px_40px_rgba(229,169,60,0.35)] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  <span>Next: Sonic Styles ({selectedLanguages.length} Selected)</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <Play className="w-4 h-4 fill-[#070709]" />
+                  <span>Start Playing Mix ({selectedLanguages.length || 2} Languages)</span>
                 </button>
               </div>
             </section>
@@ -1563,27 +2043,27 @@ export default function App() {
             className="max-w-[1280px] mx-auto px-3.5 sm:px-10 py-4 sm:py-10 pb-24"
           >
             {/* Top Sub-bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 pb-3.5 sm:pb-6 border-b border-white/[0.07]">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 pb-3 sm:pb-6 border-b border-white/[0.07]">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="text-[11px] sm:text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
+                className="text-xs font-medium text-zinc-300 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
               >
                 <Sliders className="w-3.5 h-3.5 text-[#E5A93C]" />
-                <span>← Change Room</span>
+                <span>← Change Languages &amp; Vibe</span>
               </button>
 
-              <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-mono-tabular text-zinc-400 truncate">
-                <span className="truncate">{selectedLanguages.map((l) => l.toUpperCase()).join('/')}</span>
+              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono-tabular text-zinc-400 truncate">
+                <span className="truncate">
+                  {selectedLanguages.map((l) => l.toUpperCase()).join(' · ')}
+                </span>
                 <span>·</span>
                 <span className="text-[#E5A93C] shrink-0">{activePhaseLabel}</span>
-                <span>·</span>
-                <span className="shrink-0">{activeCrowdLabel}</span>
               </div>
             </div>
 
-            {/* Prominent Top "Approve & Play Tonight's Set" Primary Action Banner */}
-            {!isApprovedAndPlaying && (
+            {/* Top Primary Slot: "Start Playing Mix" CTA OR Clean Live Player Console */}
+            {!isApprovedAndPlaying ? (
               <div className="mt-4 sm:mt-6">
                 <motion.button
                   whileTap={{ scale: 0.98 }}
@@ -1592,37 +2072,544 @@ export default function App() {
                   className="w-full min-h-[52px] py-3.5 sm:py-4.5 px-6 sm:px-8 rounded-2xl bg-[#E5A93C] text-[#070709] font-display text-base sm:text-xl font-extrabold uppercase tracking-wider hover:brightness-110 transition-all duration-150 cursor-pointer shadow-[0_15px_50px_rgba(229,169,60,0.35)] flex items-center justify-center gap-3"
                 >
                   <Play className="w-5 h-5 fill-[#070709]" />
-                  <span>Approve &amp; Play Tonight&apos;s Set</span>
+                  <span>Start Playing Mix</span>
                 </motion.button>
               </div>
+            ) : (
+              currentTrack && (
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  onTouchStart={handleDeckTouchStart}
+                  onTouchEnd={handleDeckTouchEnd}
+                  className="mt-4 sm:mt-6 rounded-[24px] border ios-material p-4 sm:p-7 relative overflow-hidden transition-all duration-700"
+                  style={{
+                    borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.45)`,
+                    boxShadow: isPlaying
+                      ? `0 24px 80px -12px rgba(${chameleonTheme.primaryRgb}, 0.25), 0 20px 70px rgba(0,0,0,0.8)`
+                      : '0 20px 70px rgba(0,0,0,0.75)',
+                  }}
+                >
+                  {/* Persistent Chameleon Ambient Wash Across Master Console */}
+                  <div
+                    className="pointer-events-none absolute inset-0 transition-all duration-1000"
+                    style={{
+                      opacity: isPlaying ? 0.28 : 0.14,
+                      background: `radial-gradient(65% 90% at 18% 50%, rgba(${chameleonTheme.primaryRgb}, 0.35) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.14) 48%, rgba(14, 16, 22, 0) 100%)`,
+                    }}
+                  />
+
+                  <div className="flex flex-col lg:flex-row gap-4 sm:gap-6 items-stretch lg:items-center justify-between relative z-10">
+                    {/* Left: Active Track Title, Apple Music Artwork Thumbnail, Scrubber & Controls */}
+                    <div className="flex-1 min-w-0">
+                      {/* Top Status Row (Simple & Friendly on iPhones, Detailed on Desktop) */}
+                      <div
+                        className="flex items-center justify-between gap-2 text-xs font-medium transition-colors duration-700"
+                        style={{ color: chameleonTheme.primaryHex }}
+                      >
+                        <div className="flex items-center gap-2 min-w-0 truncate">
+                          <Disc3
+                            className={`w-4 h-4 shrink-0 ${isPlaying ? 'animate-spin' : ''}`}
+                          />
+                          <span className="sm:hidden truncate font-semibold">
+                            {isPlaying ? 'Playing Chorus Hook' : 'Paused'} · Song{' '}
+                            {currentTrackIndex + 1} of {playlist.length}
+                          </span>
+                          <span className="hidden sm:inline font-mono-tabular uppercase tracking-wider truncate">
+                            {lastActionLabel} · #{String(currentTrackIndex + 1).padStart(2, '0')}/
+                            {String(playlist.length).padStart(2, '0')} · {currentTrack.bpm} BPM
+                          </span>
+                        </div>
+
+                        <div className="sm:hidden flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticTap();
+                              const opened = partySynth.triggerAirPlayPicker();
+                              if (!opened) {
+                                showToast(
+                                  'AirPlay & Bluetooth: Use iPhone Control Center to switch speaker'
+                                );
+                              }
+                            }}
+                            aria-label="AirPlay & Bluetooth Audio"
+                            className="w-11 h-11 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-[#E5A93C] active:scale-95 transition-transform cursor-pointer"
+                            title="AirPlay & Bluetooth Audio"
+                          >
+                            <Airplay className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticTap();
+                              setIsNowPlayingSheetOpen(true);
+                            }}
+                            className="min-h-[44px] px-3 rounded-xl bg-white/[0.06] border border-white/10 text-xs font-semibold text-zinc-100 inline-flex items-center gap-1 shrink-0 active:scale-95 transition-transform cursor-pointer"
+                          >
+                            <span>Full Player</span>
+                            <ChevronUp className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Song Title, Artist & Apple Music-Style 56x56pt Rounded-Square Artwork Thumbnail */}
+                      <div
+                        onClick={() => {
+                          if (window.innerWidth < 640) {
+                            hapticTap();
+                            setIsNowPlayingSheetOpen(true);
+                          }
+                        }}
+                        className="mt-2 flex items-center gap-3.5 cursor-pointer sm:cursor-default"
+                      >
+                        {/* iPhone Apple Music 56x56pt Rounded-Square Artwork Thumbnail */}
+                        <div
+                          className="sm:hidden w-14 h-14 rounded-2xl overflow-hidden border border-white/15 bg-[#070709] shrink-0 relative flex items-center justify-center shadow-lg"
+                          style={{
+                            boxShadow: isPlaying
+                              ? `0 8px 24px rgba(${chameleonTheme.primaryRgb}, 0.32)`
+                              : undefined,
+                          }}
+                        >
+                          {currentArtworkUrl ? (
+                            <img
+                              src={currentArtworkUrl}
+                              alt={currentTrack.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div
+                              className={`w-10 h-10 rounded-full border-2 border-[#E5A93C]/50 flex items-center justify-center ${
+                                isPlaying ? 'vinyl-platter-spin' : ''
+                              }`}
+                            >
+                              <div className="w-3.5 h-3.5 rounded-full bg-[#E5A93C]" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="overflow-hidden min-w-0 flex-1">
+                          <AnimatePresence mode="wait" custom={transitionDirection}>
+                            <motion.div
+                              key={currentTrack.id}
+                              initial={{
+                                opacity: 0,
+                                x: transitionDirection * 28,
+                                scale: 0.98,
+                              }}
+                              animate={{
+                                opacity: 1,
+                                x: 0,
+                                scale: 1,
+                              }}
+                              exit={{
+                                opacity: 0,
+                                x: transitionDirection * -28,
+                                scale: 0.98,
+                              }}
+                              transition={{
+                                duration: 0.22,
+                                ease: [0.16, 1, 0.3, 1],
+                              }}
+                            >
+                              <h2 className="font-display text-lg sm:text-4xl font-extrabold text-[#F5F3EF] tracking-tight truncate">
+                                {currentTrack.title}
+                              </h2>
+                              <p className="text-zinc-300 text-xs sm:text-base truncate mt-0.5">
+                                {currentTrack.artists}
+                              </p>
+                            </motion.div>
+                          </AnimatePresence>
+                        </div>
+                      </div>
+
+                      {/* NATIVE iOS APPLE MUSIC-STYLE TOUCH SCRUBBER BAR (< 640px, 44pt Touch Target) */}
+                      <div className="sm:hidden mt-2.5">
+                        {(() => {
+                          const hookDur = Math.max(
+                            15,
+                            currentTrack.hookEndSec - currentTrack.hookStartSec
+                          );
+                          const progressPct = Math.min(
+                            100,
+                            Math.max(0, (hookElapsedSec / hookDur) * 100)
+                          );
+                          return (
+                            <div>
+                              <div
+                                role="slider"
+                                aria-label="Seek within chorus hook"
+                                aria-valuemin={0}
+                                aria-valuemax={hookDur}
+                                aria-valuenow={hookElapsedSec}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const ratio = Math.max(
+                                    0,
+                                    Math.min(1, (e.clientX - rect.left) / rect.width)
+                                  );
+                                  const nextSec = Math.round(ratio * hookDur);
+                                  hapticTap();
+                                  setHookElapsedSec(nextSec);
+                                  partySynth.seekTo(nextSec);
+                                }}
+                                className="h-9 flex items-center cursor-pointer group touch-none"
+                              >
+                                <div className="w-full h-2 group-active:h-3 bg-white/15 rounded-full overflow-hidden relative transition-all">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-200"
+                                    style={{
+                                      width: `${progressPct}%`,
+                                      backgroundColor: chameleonTheme.primaryHex,
+                                      boxShadow: `0 0 12px rgba(${chameleonTheme.primaryRgb}, 0.7)`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] font-mono-tabular text-zinc-400 -mt-1">
+                                <span>{formatSeconds(hookElapsedSec)}</span>
+                                <span className="text-zinc-400">Best Chorus Part</span>
+                                <span>{formatSeconds(hookDur)}</span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
+
+                      {/* DESKTOP 60-Bar Studio Waveform Scrubber (>= 640px) */}
+                      <div className="hidden sm:block">
+                        <HookWaveformScrubber
+                          trackId={currentTrack.id}
+                          bpm={currentTrack.bpm}
+                          energy={currentTrack.energy}
+                          hookStart={currentTrack.hookStart}
+                          hookEnd={currentTrack.hookEnd}
+                          hookStartSec={currentTrack.hookStartSec}
+                          hookEndSec={currentTrack.hookEndSec}
+                          elapsedSec={hookElapsedSec}
+                          isPlaying={isPlaying}
+                          chameleonTheme={chameleonTheme}
+                          onSeek={(targetSec) => {
+                            setHookElapsedSec(targetSec);
+                            partySynth.seekTo(targetSec);
+                            setLastActionLabel(
+                              targetSec === 0
+                                ? 'REPLAYED CHORUS DROP'
+                                : `SCRUBBED TO +${targetSec}S`
+                            );
+                            setTransitionCount((c) => c + 1);
+                          }}
+                        />
+                      </div>
+
+                      {/* Transport Buttons: 3 Clean Unmistakable Buttons on Phones, Full Deck on Desktop */}
+                      <div className="mt-3.5 sm:mt-6 flex items-center gap-2 sm:gap-2.5">
+                        <motion.button
+                          whileTap={{ scale: 0.92 }}
+                          type="button"
+                          onClick={handleSkipPrev}
+                          className="h-11 px-3.5 sm:w-10 sm:h-10 sm:px-0 rounded-xl border border-white/10 hover:border-white/30 bg-white/[0.03] flex items-center justify-center text-zinc-200 hover:text-white transition-colors cursor-pointer shrink-0"
+                          aria-label="Previous song"
+                        >
+                          <SkipBack className="w-4 h-4" />
+                        </motion.button>
+
+                        <motion.button
+                          whileTap={{ scale: 0.95 }}
+                          type="button"
+                          onClick={handleTogglePlayPause}
+                          style={{
+                            backgroundColor: chameleonTheme.primaryHex,
+                            boxShadow: isPlaying
+                              ? `0 0 24px rgba(${chameleonTheme.primaryRgb}, 0.4)`
+                              : 'none',
+                          }}
+                          className="flex-1 sm:flex-initial justify-center px-5 sm:px-6 h-11 sm:h-10 rounded-xl text-[#070709] text-xs sm:text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 hover:brightness-110 transition-all duration-500 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          {isPlaying ? (
+                            <>
+                              <Pause className="w-4 h-4 fill-[#070709]" />
+                              <span>Pause</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-4 h-4 fill-[#070709]" />
+                              <span>Play</span>
+                            </>
+                          )}
+                        </motion.button>
+
+                        <motion.button
+                          whileTap={{ scale: 0.93 }}
+                          type="button"
+                          onClick={handleSkipNext}
+                          className="h-11 px-4 sm:h-10 rounded-xl border border-white/15 hover:border-[#E5A93C] bg-white/[0.03] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <span>Next</span>
+                          <SkipForward className="w-4 h-4" />
+                        </motion.button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(8);
+                            setAudioMode((m) => (m === 'stream' ? 'synth' : 'stream'));
+                          }}
+                          className="hidden sm:flex px-3.5 h-10 rounded-xl border border-white/10 hover:border-white/25 text-xs font-mono-tabular uppercase tracking-wider text-zinc-300 items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                          title="Switch between Apple Music 256kbps AAC Hook Stream and Offline Club Synthesizer"
+                        >
+                          {audioMode === 'stream' ? (
+                            <>
+                              <Headphones className="w-3.5 h-3.5 text-[#E5A93C]" />
+                              <span>AAC</span>
+                            </>
+                          ) : (
+                            <>
+                              <Radio className="w-3.5 h-3.5 text-[#E5A93C]" />
+                              <span>Synth</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setIsMuted((m) => !m)}
+                          className="hidden sm:flex w-10 h-10 rounded-xl border border-white/10 hover:border-white/25 items-center justify-center text-zinc-400 hover:text-white cursor-pointer shrink-0"
+                          aria-label={isMuted ? 'Unmute' : 'Mute'}
+                        >
+                          {isMuted ? (
+                            <VolumeX className="w-4 h-4 text-amber-400" />
+                          ) : (
+                            <Volume2 className="w-4 h-4 text-[#E5A93C]" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Right: Zero-Video Pure Audio Rotary Platter & 24-Band Spectrum Visualizer (Desktop/Tablet) */}
+                    <div className="hidden sm:block shrink-0">
+                      <AcousticDeckVisualizer
+                        trackId={currentTrack.id}
+                        title={currentTrack.title}
+                        artists={currentTrack.artists}
+                        bpm={currentTrack.bpm}
+                        energy={currentTrack.energy}
+                        hookStart={currentTrack.hookStart}
+                        hookEnd={currentTrack.hookEnd}
+                        isPlaying={isPlaying}
+                        activeSource={resolvedSource}
+                        artworkUrl={currentArtworkUrl}
+                        transitionTrigger={transitionCount}
+                        chameleonTheme={chameleonTheme}
+                      />
+                    </div>
+                  </div>
+                </motion.div>
+              )
             )}
 
-            {/* Set Header & Action Toolbar */}
-            <div className="mt-4 sm:mt-7 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 sm:gap-6">
+            {/* ===============================================================
+                SMARTPHONE 3-BUTTON ACTION BAR + COLLAPSIBLE "TUNE VIBE" DRAWER
+                Replaces 11 crowded buttons on phones with 3 effortless buttons!
+            =============================================================== */}
+            <div className="sm:hidden mt-4">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={handleEmergencyPeakDrop}
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(229,169,60,0.3)] active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5 fill-[#070709] shrink-0" />
+                  <span>Banger</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleShufflePlaylist}
+                  className="min-h-[42px] px-3 py-2 rounded-xl border border-white/15 bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Shuffle className="w-3.5 h-3.5 text-[#E5A93C] shrink-0" />
+                  <span>Shuffle</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTap();
+                    setIsMobileTuneOpen((v) => !v);
+                  }}
+                  className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer ${
+                    isMobileTuneOpen
+                      ? 'border-[#E5A93C] bg-[#E5A93C]/15 text-[#E5A93C]'
+                      : 'border-white/15 bg-[#0E1016] text-zinc-300'
+                  }`}
+                >
+                  <Sliders className="w-3.5 h-3.5 text-[#E5A93C] shrink-0" />
+                  <span>Tune Vibe</span>
+                </button>
+              </div>
+
+              {/* Collapsible "Tune Vibe & Options" Drawer on Smartphones */}
+              <AnimatePresence>
+                {isMobileTuneOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-2.5 p-3.5 rounded-2xl bg-[#0E1016] border border-white/10 space-y-3">
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                          Switch Vibe
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {NIGHT_PHASES.map((phase) => (
+                            <button
+                              key={phase.id}
+                              type="button"
+                              onClick={() => {
+                                hapticTap();
+                                setNightPhase(phase.id);
+                                const nextGenres =
+                                  phase.id === 'road_trip'
+                                    ? ['hindi_roadtrip', 'punjabi_roadtrip', 'english_roadtrip']
+                                    : selectedGenres;
+                                const updated = generatePartySet(
+                                  selectedLanguages,
+                                  nextGenres,
+                                  phase.id,
+                                  crowdSize
+                                );
+                                setPlaylist(updated.tracks);
+                                setPoolStats({
+                                  totalPoolSongs: updated.totalPoolSongs,
+                                  totalPoolMinutes: updated.totalPoolMinutes,
+                                });
+                                setCurrentTrackIndex(0);
+                              }}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                                nightPhase === phase.id
+                                  ? 'bg-[#E5A93C] text-[#070709] font-bold'
+                                  : 'bg-white/[0.04] text-zinc-300'
+                              }`}
+                            >
+                              {phase.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-white/[0.07] flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleLaunchRoadTripMix}
+                          className="px-3 py-1.5 rounded-xl border border-[#E5A93C]/40 bg-[#E5A93C]/10 text-xs font-semibold text-[#E5A93C] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Car className="w-3.5 h-3.5" />
+                          <span>Car Road Trip Mix</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleShareMix()}
+                          className="px-3 py-1.5 rounded-xl border border-[#E5A93C]/40 bg-[#E5A93C]/10 text-xs font-semibold text-[#E5A93C] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span>Share Mix (WhatsApp)</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticTap();
+                            setIsSavedMixesOpen(true);
+                          }}
+                          className="px-3 py-1.5 rounded-xl border border-white/15 bg-white/[0.04] text-xs font-medium text-[#F5F3EF] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Bookmark className="w-3.5 h-3.5 text-[#E5A93C]" />
+                          <span>Save / Load Mix ({savedMixes.length})</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticTap();
+                            setKeepScreenAwake((v) => {
+                              const next = !v;
+                              showToast(
+                                next
+                                  ? 'Keep Screen Awake: ON (Car & Party Mode)'
+                                  : 'Keep Screen Awake: OFF'
+                              );
+                              return next;
+                            });
+                          }}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                            keepScreenAwake
+                              ? 'border-[#E5A93C]/40 bg-[#E5A93C]/10 text-[#E5A93C]'
+                              : 'border-white/10 bg-white/[0.04] text-zinc-400'
+                          }`}
+                        >
+                          <Sun className="w-3.5 h-3.5" />
+                          <span>Screen Awake: {keepScreenAwake ? 'ON' : 'OFF'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleOptimizeBpmOrder}
+                          className="px-3 py-1.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-medium text-zinc-200 cursor-pointer"
+                        >
+                          Smooth BPM Order
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowTransitions((v) => !v)}
+                          className="px-3 py-1.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-medium text-zinc-200 cursor-pointer"
+                        >
+                          {showTransitions ? 'Hide DJ Transitions' : 'Show DJ Transitions'}
+                        </button>
+
+                        <PWAInstallButton
+                          onOpenInstallGuide={() => setIsMobileModalOpen(true)}
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* DESKTOP Set Header, Action Toolbar & Night Phase Bar (Hidden on Smartphones to keep phones clean) */}
+            <div className="hidden sm:flex mt-7 flex-col lg:flex-row lg:items-end justify-between gap-6">
               <div>
-                <p className="text-[10px] sm:text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
+                <p className="text-xs font-mono-tabular uppercase tracking-widest text-[#E5A93C]">
                   {isApprovedAndPlaying
                     ? 'LIVE HOOK SEQUENCE · ACTIVE ROOM SET'
                     : 'CURATED HOOK SEQUENCE · READY FOR APPROVAL'}
                 </p>
                 <h1
-                  className="font-display font-extrabold text-[#F5F3EF] tracking-tight mt-0.5 sm:mt-1"
+                  className="font-display font-extrabold text-[#F5F3EF] tracking-tight mt-1"
                   style={{ fontSize: 'clamp(1.85rem, 4.5vw, 3.75rem)' }}
                 >
                   Tonight&apos;s Set
                 </h1>
-                <p className="text-zinc-400 text-xs sm:text-base mt-1 sm:mt-2 font-mono-tabular">
+                <p className="text-zinc-400 text-base mt-2 font-mono-tabular">
                   {poolStats.totalPoolSongs} songs · ~{poolStats.totalPoolMinutes} mins with hook cuts
                 </p>
               </div>
 
-              {/* Interactive Controls: Single-row horizontal scroll on Smartphones, Wrap on Desktop */}
-              <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar pb-1 sm:pb-0 sm:flex-wrap shrink-0 max-w-full">
+              <div className="flex items-center gap-3 flex-wrap shrink-0 max-w-full">
                 <motion.button
                   whileTap={{ scale: 0.94 }}
                   type="button"
                   onClick={handleEmergencyPeakDrop}
-                  className="min-h-[38px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-[11px] sm:text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-[0_0_24px_rgba(229,169,60,0.35)] hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[38px] px-4 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-[0_0_24px_rgba(229,169,60,0.35)] hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
                   title="Emergency Banger: Immediately drop a 9–10/10 energy crowd-pleaser in your selected languages"
                 >
                   <Zap className="w-3.5 h-3.5 fill-[#070709]" />
@@ -1632,7 +2619,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleLaunchRoadTripMix}
-                  className={`min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-h-[38px] px-4 py-2 rounded-xl border text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     nightPhase === 'road_trip'
                       ? 'border-[#E5A93C] bg-[#E5A93C]/20 text-[#E5A93C]'
                       : 'border-white/15 hover:border-[#E5A93C] bg-[#0E1016] text-[#F5F3EF] hover:text-[#E5A93C]'
@@ -1645,9 +2632,27 @@ export default function App() {
 
                 <button
                   type="button"
+                  onClick={() => handleShareMix()}
+                  className="min-h-[38px] px-4 py-2 rounded-xl border border-[#E5A93C]/40 hover:border-[#E5A93C] bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Share this mix on WhatsApp or copy deep link"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Share Mix</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsSavedMixesOpen(true)}
+                  className="min-h-[38px] px-4 py-2 rounded-xl border border-white/15 hover:border-[#E5A93C] bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Bookmark className="w-3.5 h-3.5 text-[#E5A93C]" />
+                  <span>Save Mix</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleOptimizeBpmOrder}
-                  className="min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border border-[#E5A93C]/40 hover:border-[#E5A93C] bg-[#12141E] text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#E5A93C] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  title="Reorder tracks by harmonic BPM proximity for seamless beatmatched transitions"
+                  className="min-h-[38px] px-4 py-2 rounded-xl border border-[#E5A93C]/40 hover:border-[#E5A93C] bg-[#12141E] text-xs font-semibold uppercase tracking-wider text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Sliders className="w-3.5 h-3.5" />
                   <span>BPM Sort</span>
@@ -1659,7 +2664,7 @@ export default function App() {
                     triggerHaptic(8);
                     setShowTransitions((v) => !v);
                   }}
-                  className={`min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-h-[38px] px-4 py-2 rounded-xl border text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     showTransitions
                       ? 'border-white/20 bg-white/[0.06] text-[#F5F3EF]'
                       : 'border-white/10 bg-[#0E1016] text-zinc-400 hover:text-white'
@@ -1671,18 +2676,18 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleShufflePlaylist}
-                  className="min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[38px] px-4 py-2 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Shuffle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <Shuffle className="w-4 h-4" />
                   <span>Shuffle</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleSkipNext}
-                  className="min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[38px] px-4 py-2 rounded-xl border border-white/10 hover:border-[#E5A93C] bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <SkipForward className="w-4 h-4" />
                   <span>Skip</span>
                 </button>
 
@@ -1690,7 +2695,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleRestoreSkipped}
-                    className="min-h-[38px] px-3 sm:px-4 py-2 rounded-xl border border-white/10 hover:border-white/30 bg-[#0E1016] text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-zinc-400 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[38px] px-4 py-2 rounded-xl border border-white/10 hover:border-white/30 bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-zinc-400 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Undo ({skippedTracks.length})</span>
@@ -1699,8 +2704,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* Interactive Night Phase Quick-Switch Bar */}
-            <div className="mt-3.5 sm:mt-6 flex items-center gap-1.5 p-1 sm:p-1.5 bg-[#0D0E13] border border-white/[0.06] rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
+            {/* Desktop Night Phase Quick-Switch Bar */}
+            <div className="hidden sm:flex mt-6 items-center gap-1.5 p-1.5 bg-[#0D0E13] border border-white/[0.06] rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
               {NIGHT_PHASES.map((phase) => (
                 <button
                   key={phase.id}
@@ -1721,7 +2726,7 @@ export default function App() {
                     });
                     setCurrentTrackIndex(0);
                   }}
-                  className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     nightPhase === phase.id
                       ? 'bg-[#E5A93C] text-[#070709] font-semibold'
                       : 'text-zinc-400 hover:text-white'
@@ -1731,250 +2736,6 @@ export default function App() {
                 </button>
               ))}
             </div>
-
-            {/* LIVE MASTER HOOK CONSOLE (Desktop Inline View — on Smartphones this lives inside the Expandable Bottom NowPlayingSheet so 7-8 songs stay above the fold) */}
-            {isApprovedAndPlaying && currentTrack && (
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                onTouchStart={handleDeckTouchStart}
-                onTouchEnd={handleDeckTouchEnd}
-                className="hidden sm:block mt-4 sm:mt-8 rounded-2xl border bg-[#0E1016] p-3.5 sm:p-7 relative overflow-hidden transition-all duration-700"
-                style={{
-                  borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.45)`,
-                  boxShadow: isPlaying
-                    ? `0 24px 80px -12px rgba(${chameleonTheme.primaryRgb}, 0.25), 0 20px 70px rgba(0,0,0,0.8)`
-                    : '0 20px 70px rgba(0,0,0,0.75)',
-                }}
-              >
-                {/* Persistent Chameleon Ambient Wash Across Master Console */}
-                <div
-                  className="pointer-events-none absolute inset-0 transition-all duration-1000"
-                  style={{
-                    opacity: isPlaying ? 0.26 : 0.12,
-                    background: `radial-gradient(65% 90% at 18% 50%, rgba(${chameleonTheme.primaryRgb}, 0.32) 0%, rgba(${chameleonTheme.secondaryRgb}, 0.12) 48%, rgba(14, 16, 22, 0) 100%)`,
-                  }}
-                />
-
-                {/* Kinetic Sonic Ripple across Master Console on Play/Pause or Track Change */}
-                <AnimatePresence mode="popLayout">
-                  <motion.div
-                    key={`console-wave-${transitionCount}`}
-                    initial={{ opacity: 0.48, scale: 0.85 }}
-                    animate={{ opacity: 0, scale: 1.5 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background: `radial-gradient(55% 80% at 25% 50%, rgba(${chameleonTheme.primaryRgb}, 0.35) 0%, rgba(14, 16, 22, 0) 100%)`,
-                    }}
-                  />
-                </AnimatePresence>
-
-                <div className="flex flex-col lg:flex-row gap-4 sm:gap-6 items-stretch lg:items-center justify-between relative z-10">
-                  {/* Left: Active Track Telemetry & Controls */}
-                  <div className="flex-1 min-w-0">
-                    <div
-                      className="flex items-center gap-1.5 sm:gap-2.5 text-[10px] sm:text-xs font-mono-tabular uppercase tracking-wider truncate transition-colors duration-700"
-                      style={{ color: chameleonTheme.primaryHex }}
-                    >
-                      <Disc3 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isPlaying ? 'animate-spin' : ''}`} />
-                      <AnimatePresence mode="wait">
-                        <motion.span
-                          key={`action-${transitionCount}`}
-                          initial={{ opacity: 0, y: -5 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 5 }}
-                          transition={{ duration: 0.16 }}
-                          className="truncate"
-                        >
-                          {lastActionLabel}
-                        </motion.span>
-                      </AnimatePresence>
-                      <span className="shrink-0">·</span>
-                      <span className="shrink-0">
-                        #{String(currentTrackIndex + 1).padStart(2, '0')}/{String(playlist.length).padStart(2, '0')}
-                      </span>
-                      <span className="shrink-0">·</span>
-                      <span className="shrink-0">{currentTrack.bpm} BPM</span>
-                    </div>
-
-                    {/* Directional Animated Track Title & Artist on Track Change */}
-                    <div className="overflow-hidden mt-1.5 sm:mt-2">
-                      <AnimatePresence mode="wait" custom={transitionDirection}>
-                        <motion.div
-                          key={currentTrack.id}
-                          initial={{
-                            opacity: 0,
-                            x: transitionDirection * 32,
-                            scale: 0.98,
-                          }}
-                          animate={{
-                            opacity: 1,
-                            x: 0,
-                            scale: 1,
-                          }}
-                          exit={{
-                            opacity: 0,
-                            x: transitionDirection * -32,
-                            scale: 0.98,
-                          }}
-                          transition={{
-                            duration: 0.22,
-                            ease: [0.16, 1, 0.3, 1],
-                          }}
-                        >
-                          <h2 className="font-display text-xl sm:text-4xl font-extrabold text-[#F5F3EF] tracking-tight truncate">
-                            {currentTrack.title}
-                          </h2>
-                          <p className="text-zinc-400 text-xs sm:text-base truncate mt-0.5">
-                            {currentTrack.artists}
-                          </p>
-                        </motion.div>
-                      </AnimatePresence>
-                    </div>
-
-                    {/* Interactive 60-Bar Studio Waveform Scrubber (Intro / Peak Hook / Outro) */}
-                    <HookWaveformScrubber
-                      trackId={currentTrack.id}
-                      bpm={currentTrack.bpm}
-                      energy={currentTrack.energy}
-                      hookStart={currentTrack.hookStart}
-                      hookEnd={currentTrack.hookEnd}
-                      hookStartSec={currentTrack.hookStartSec}
-                      hookEndSec={currentTrack.hookEndSec}
-                      elapsedSec={hookElapsedSec}
-                      isPlaying={isPlaying}
-                      chameleonTheme={chameleonTheme}
-                      onSeek={(targetSec) => {
-                        setHookElapsedSec(targetSec);
-                        partySynth.seekTo(targetSec);
-                        setLastActionLabel(
-                          targetSec === 0
-                            ? 'REPLAYED CHORUS DROP'
-                            : `SCRUBBED TO +${targetSec}S`
-                        );
-                        setTransitionCount((c) => c + 1);
-                      }}
-                    />
-
-                    {/* Deck Transport Buttons (Single Ergonomic Row on Smartphones) */}
-                    <div className="mt-3.5 sm:mt-6 flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto no-scrollbar">
-                      <motion.button
-                        whileTap={{ scale: 0.9, x: -3 }}
-                        type="button"
-                        onClick={handleSkipPrev}
-                        className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer shrink-0"
-                        aria-label="Previous track"
-                      >
-                        <SkipBack className="w-4 h-4" />
-                      </motion.button>
-
-                      <motion.button
-                        whileTap={{ scale: 0.94 }}
-                        type="button"
-                        onClick={handleTogglePlayPause}
-                        style={{
-                          backgroundColor: chameleonTheme.primaryHex,
-                          boxShadow: isPlaying
-                            ? `0 0 24px rgba(${chameleonTheme.primaryRgb}, 0.4)`
-                            : 'none',
-                        }}
-                        className="relative flex-1 sm:flex-initial justify-center px-4 sm:px-6 h-10 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 sm:gap-2 hover:brightness-110 transition-all duration-500 cursor-pointer whitespace-nowrap overflow-hidden shrink-0"
-                      >
-                        <AnimatePresence mode="wait">
-                          <motion.span
-                            key={isPlaying ? 'pause-btn' : 'play-btn'}
-                            initial={{ opacity: 0, scale: 0.65, rotate: -25 }}
-                            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                            exit={{ opacity: 0, scale: 0.65, rotate: 25 }}
-                            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                            className="inline-flex items-center gap-1.5"
-                          >
-                            {isPlaying ? (
-                              <>
-                                <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-[#070709]" />
-                                <span>Pause</span>
-                              </>
-                            ) : (
-                              <>
-                                <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-[#070709]" />
-                                <span>Play Hook</span>
-                              </>
-                            )}
-                          </motion.span>
-                        </AnimatePresence>
-                      </motion.button>
-
-                      <motion.button
-                        whileTap={{ scale: 0.93, x: 3 }}
-                        type="button"
-                        onClick={handleSkipNext}
-                        className="px-3 sm:px-4 h-10 rounded-xl border border-white/15 hover:border-[#E5A93C] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] hover:text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <span className="sm:hidden">Skip</span>
-                        <span className="hidden sm:inline">Next Hook</span>
-                        <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </motion.button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(8);
-                          setAudioMode((m) => (m === 'stream' ? 'synth' : 'stream'));
-                        }}
-                        className="px-2.5 sm:px-3.5 h-10 rounded-xl border border-white/10 hover:border-white/25 text-[10px] sm:text-xs font-mono-tabular uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                        title="Switch between Apple Music 256kbps AAC Hook Stream and Offline Club Synthesizer"
-                      >
-                        {audioMode === 'stream' ? (
-                          <>
-                            <Headphones className="w-3.5 h-3.5 text-[#E5A93C]" />
-                            <span>AAC</span>
-                          </>
-                        ) : (
-                          <>
-                            <Radio className="w-3.5 h-3.5 text-[#E5A93C]" />
-                            <span>Synth</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setIsMuted((m) => !m)}
-                        className="w-10 h-10 rounded-xl border border-white/10 hover:border-white/25 flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer shrink-0"
-                        aria-label={isMuted ? 'Unmute' : 'Mute'}
-                      >
-                        {isMuted ? (
-                          <VolumeX className="w-4 h-4 text-amber-400" />
-                        ) : (
-                          <Volume2 className="w-4 h-4 text-[#E5A93C]" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Right: Zero-Video Pure Audio Rotary Platter & 24-Band Spectrum Visualizer (Desktop/Tablet) */}
-                  <div className="hidden sm:block shrink-0">
-                    <AcousticDeckVisualizer
-                      trackId={currentTrack.id}
-                      title={currentTrack.title}
-                      artists={currentTrack.artists}
-                      bpm={currentTrack.bpm}
-                      energy={currentTrack.energy}
-                      hookStart={currentTrack.hookStart}
-                      hookEnd={currentTrack.hookEnd}
-                      isPlaying={isPlaying}
-                      activeSource={resolvedSource}
-                      artworkUrl={currentArtworkUrl}
-                      transitionTrigger={transitionCount}
-                      chameleonTheme={chameleonTheme}
-                    />
-                  </div>
-                </div>
-              </motion.div>
-            )}
 
             {/* Live Apple Music Search & Auto-Sync Trending Crate */}
             <LiveMusicCrateBar
@@ -1987,13 +2748,14 @@ export default function App() {
               onBlendTrendingBatch={handleBlendTrendingBatch}
             />
 
-            {/* Subtle 1-Line Smartphone Touch Gesture Guide */}
-            <div className="sm:hidden mt-3 flex items-center justify-between px-1 text-[10px] font-mono-tabular text-zinc-500">
-              <span>Swipe right → Play Next</span>
-              <span>·</span>
-              <span>Swipe left ← Remove</span>
-              <span>·</span>
-              <span className="text-[#E5A93C]">Tap mini-player ↑ Full Deck</span>
+            {/* Simple Playlist Header on Smartphones */}
+            <div className="sm:hidden mt-4 flex items-center justify-between px-1">
+              <span className="font-display text-sm font-bold text-[#F5F3EF]">
+                Up Next ({playlist.length} Songs)
+              </span>
+              <span className="text-[11px] text-zinc-400">
+                Tap any song to play · Swipe to edit
+              </span>
             </div>
 
             {/* Track List Table (Native 60fps Smartphone Touch Swipe Gestures + Desktop Drag) */}
@@ -2079,148 +2841,6 @@ export default function App() {
                 </motion.div>
               )}
             </AnimatePresence>
-
-            {/* Sticky Bottom Bar: Expandable Mini-Player Dock once Set is Approved & Playing */}
-            {isApprovedAndPlaying && (
-              <div className="fixed bottom-0 left-0 right-0 z-30 px-3.5 sm:px-10 pt-2 pb-safe pointer-events-none bg-gradient-to-t from-[#070709] via-[#070709]/85 to-transparent">
-                <div className="max-w-[1280px] mx-auto pointer-events-auto">
-                  <div
-                    onTouchStart={handleDeckTouchStart}
-                    onTouchEnd={handleDeckTouchEnd}
-                    style={{
-                      borderColor: `rgba(${chameleonTheme.primaryRgb}, 0.55)`,
-                      boxShadow: `0 20px 60px rgba(0,0,0,0.88), 0 0 36px -8px rgba(${chameleonTheme.primaryRgb}, 0.3)`,
-                    }}
-                    className="relative w-full py-2.5 sm:py-3 px-3.5 sm:px-6 rounded-2xl bg-[#12141C]/95 backdrop-blur-xl border text-[#F5F3EF] flex items-center justify-between gap-2.5 sm:gap-4 overflow-hidden transition-all duration-700"
-                  >
-                    {/* Live Hook Progress Bar along the top edge of the Mini-Player */}
-                    {currentTrack && (
-                      <div className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-white/[0.07]">
-                        <div
-                          className="h-full transition-all duration-300"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              Math.max(
-                                4,
-                                (hookElapsedSec /
-                                  Math.max(
-                                    15,
-                                    currentTrack.hookEndSec - currentTrack.hookStartSec
-                                  )) *
-                                  100
-                              )
-                            )}%`,
-                            backgroundColor: chameleonTheme.primaryHex,
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                      <motion.button
-                        whileTap={{ scale: 0.88 }}
-                        type="button"
-                        onClick={handleTogglePlayPause}
-                        style={{ backgroundColor: chameleonTheme.primaryHex }}
-                        className="w-11 h-11 rounded-xl text-[#070709] flex items-center justify-center shrink-0 cursor-pointer hover:brightness-110 transition-all duration-500"
-                        aria-label={isPlaying ? 'Pause' : 'Play'}
-                      >
-                        <AnimatePresence mode="wait">
-                          <motion.span
-                            key={isPlaying ? 'bar-pause' : 'bar-play'}
-                            initial={{ opacity: 0, scale: 0.5, rotate: -30 }}
-                            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                            exit={{ opacity: 0, scale: 0.5, rotate: 30 }}
-                            transition={{ duration: 0.15 }}
-                          >
-                            {isPlaying ? (
-                              <Pause className="w-4 h-4 fill-[#070709]" />
-                            ) : (
-                              <Play className="w-4 h-4 fill-[#070709]" />
-                            )}
-                          </motion.span>
-                        </AnimatePresence>
-                      </motion.button>
-
-                      {/* Tapping the song title/info on Smartphone expands the Full-Screen Now Playing Sheet */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (window.innerWidth < 640) {
-                            hapticTap();
-                            setIsNowPlayingSheetOpen(true);
-                          }
-                        }}
-                        className="min-w-0 flex-1 text-left overflow-hidden cursor-pointer"
-                      >
-                        <AnimatePresence mode="wait">
-                          <motion.div
-                            key={currentTrack?.id}
-                            initial={{ opacity: 0, y: 12 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -12 }}
-                            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-display text-sm sm:text-lg font-bold text-[#F5F3EF] truncate">
-                                {currentTrack?.title}
-                              </span>
-                              <ChevronUp
-                                className="sm:hidden w-4 h-4 shrink-0 animate-bounce"
-                                style={{ color: chameleonTheme.primaryHex }}
-                              />
-                            </div>
-                            <div className="text-[11px] sm:text-xs text-zinc-400 font-mono-tabular truncate">
-                              {currentTrack?.artists} · {currentTrack?.hookStart}–
-                              {currentTrack?.hookEnd} (
-                              {formatSeconds(
-                                (currentTrack?.hookStartSec || 0) + hookElapsedSec
-                              )}
-                              )
-                            </div>
-                          </motion.div>
-                        </AnimatePresence>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                      <motion.button
-                        whileTap={{ scale: 0.9 }}
-                        type="button"
-                        onClick={handleEmergencyPeakDrop}
-                        aria-label="Emergency Peak Banger Drop"
-                        title="Instant 9–10/10 Energy Peak Drop"
-                        className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3 py-2 rounded-xl bg-[#E5A93C]/15 border border-[#E5A93C]/50 hover:bg-[#E5A93C]/25 text-xs font-bold uppercase tracking-wider text-[#E5A93C] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-                      >
-                        <Zap className="w-4 h-4 fill-[#E5A93C]" />
-                        <span className="hidden sm:inline">Peak Drop</span>
-                      </motion.button>
-                      <motion.button
-                        whileTap={{ scale: 0.92, rotate: 5 }}
-                        type="button"
-                        onClick={handleShufflePlaylist}
-                        aria-label="Shuffle queue"
-                        className="hidden sm:inline-flex min-h-[42px] min-w-[42px] px-2.5 sm:px-3 py-2 rounded-xl border border-white/10 hover:border-white/25 text-xs font-semibold uppercase tracking-wider text-zinc-300 hover:text-white items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
-                      >
-                        <Shuffle className="w-4 h-4" />
-                        <span className="hidden sm:inline">Shuffle</span>
-                      </motion.button>
-                      <motion.button
-                        whileTap={{ scale: 0.92, x: 3 }}
-                        type="button"
-                        onClick={handleSkipNext}
-                        style={{ backgroundColor: chameleonTheme.primaryHex }}
-                        className="min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all duration-500 whitespace-nowrap"
-                      >
-                        <span>Skip</span>
-                        <SkipForward className="w-4 h-4" />
-                      </motion.button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
 
             {/* Expandable Full-Screen Now Playing Bottom Sheet for Smartphones (< 640px) */}
             {currentTrack && (
@@ -2354,6 +2974,92 @@ export default function App() {
         isOpen={isMobileModalOpen}
         onClose={() => setIsMobileModalOpen(false)}
       />
+
+      <SavedMixesModal
+        isOpen={isSavedMixesOpen}
+        onClose={() => setIsSavedMixesOpen(false)}
+        savedMixes={savedMixes}
+        currentPlaylist={playlist}
+        currentLanguages={selectedLanguages}
+        currentNightPhase={nightPhase}
+        onSaveCurrentMix={handleSaveCurrentMix}
+        onLoadSavedMix={handleLoadSavedMix}
+        onDeleteSavedMix={handleDeleteSavedMix}
+        onShareMix={handleShareMix}
+      />
+
+      {/* =====================================================================
+          NATIVE iOS TRANSLUCENT BOTTOM TAB BAR (< 640px)
+          Replaces hard-to-reach top text links with 4 thumb-zone iOS tabs!
+      ===================================================================== */}
+      <nav
+        aria-label="Mobile Primary Navigation"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-40 ios-material-bar border-t border-white/[0.1] pb-safe-bar"
+      >
+        <div className="grid grid-cols-4 h-14 px-2">
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap();
+              setStep(1);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+              step !== 'playlist' ? 'text-[#E5A93C]' : 'text-zinc-400'
+            }`}
+          >
+            <Sliders className="w-5 h-5" />
+            <span className="text-[10px] font-semibold tracking-tight">Vibe</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap();
+              if (step !== 'playlist') {
+                setStep('playlist');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+              step === 'playlist' ? 'text-[#E5A93C]' : 'text-zinc-400'
+            }`}
+          >
+            <Disc3 className={`w-5 h-5 ${isPlaying ? 'animate-spin' : ''}`} />
+            <span className="text-[10px] font-semibold tracking-tight">
+              Playlist ({playlist.length})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap();
+              setIsSongListsOpen(true);
+            }}
+            className="flex flex-col items-center justify-center gap-0.5 text-zinc-400 active:text-[#E5A93C] cursor-pointer transition-colors"
+          >
+            <Search className="w-5 h-5" />
+            <span className="text-[10px] font-semibold tracking-tight">All Songs</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              hapticTap();
+              setIsSavedMixesOpen(true);
+            }}
+            className="flex flex-col items-center justify-center gap-0.5 text-zinc-400 active:text-[#E5A93C] cursor-pointer transition-colors"
+          >
+            <Bookmark className="w-5 h-5" />
+            <span className="text-[10px] font-semibold tracking-tight">
+              Saved ({savedMixes.length})
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      <OfflineIndicator />
     </div>
   );
 }
