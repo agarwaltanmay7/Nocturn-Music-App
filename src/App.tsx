@@ -35,6 +35,10 @@ import {
   Sun,
   Airplay,
   Search,
+  Heart,
+  RefreshCw,
+  Clock,
+  Ban,
 } from 'lucide-react';
 import {
   LANGUAGES,
@@ -94,6 +98,67 @@ const NIGHT_PHASE_META: Record<NightPhaseId, { bpmRange: string; cueStyle: strin
 
 const ACTIVE_SESSION_STORAGE_KEY = 'nocturn_active_session_v1';
 const SAVED_MIXES_STORAGE_KEY = 'nocturn_saved_mixes_v1';
+const LIKED_TRACKS_STORAGE_KEY = 'nocturn_liked_tracks_v1';
+const BLOCKED_IDS_STORAGE_KEY = 'nocturn_blocked_ids_v1';
+const HOOKS_PLAYED_STORAGE_KEY = 'nocturn_hooks_played_v1';
+const PLAYED_HISTORY_STORAGE_KEY = 'nocturn_played_history_v1';
+
+type HookLengthMode = 'quick' | 'standard' | 'extended';
+
+interface SmartTimeSuggestion {
+  badge: string;
+  title: string;
+  subtitle: string;
+  languages: LanguageId[];
+  genres: string[];
+  phase: NightPhaseId;
+  crowd: CrowdSizeId;
+}
+
+function getSmartTimeSuggestion(): SmartTimeSuggestion {
+  const now = new Date();
+  const day = now.getDay(); // 0 Sun .. 6 Sat
+  const hour = now.getHours();
+  const isWeekend = day === 0 || day === 5 || day === 6;
+
+  if (hour >= 21 || hour < 3) {
+    return {
+      badge: isWeekend ? 'WEEKEND PEAK HOURS · RIGHT NOW' : 'LATE NIGHT SESSION · RIGHT NOW',
+      title: isWeekend ? ' Peak House Party & Dance Anthems' : 'Late Night Sufi, Romantic & Groove',
+      subtitle: isWeekend
+        ? 'High-energy Hindi & Punjabi dancefloor chorus hooks calibrated for 10–20 guests'
+        : 'Smooth late-night romantic, sufi & melodic hooks for a relaxed crowd',
+      languages: ['hindi', 'punjabi'],
+      genres: isWeekend
+        ? ['hindi_dance', 'punjabi_bhangra', 'punjabi_hiphop']
+        : ['hindi_romantic', 'hindi_sufi'],
+      phase: isWeekend ? 'peak' : 'winding_down',
+      crowd: isWeekend ? '10-20' : '4-6',
+    };
+  }
+
+  if (hour >= 17 && hour < 21) {
+    return {
+      badge: 'EVENING GOLDEN HOUR · RIGHT NOW',
+      title: 'Sunset Pre-Game & Warming Up Mix',
+      subtitle: 'Feel-good romantic, retro & upbeat warm-up hooks as guests arrive',
+      languages: ['hindi', 'punjabi', 'english'],
+      genres: ['hindi_romantic', 'hindi_retro', 'punjabi_hiphop'],
+      phase: 'warming_up',
+      crowd: '10-20',
+    };
+  }
+
+  return {
+    badge: 'DAYTIME & HIGHWAY CRUISE · RIGHT NOW',
+    title: 'Car Road Trip & Sing-Along Anthems',
+    subtitle: 'Highway gedi bass, Bollywood road trip hooks & throwback pop',
+    languages: ['hindi', 'punjabi', 'english'],
+    genres: ['hindi_roadtrip', 'punjabi_roadtrip', 'english_roadtrip'],
+    phase: 'road_trip',
+    crowd: '4-6',
+  };
+}
 
 interface PersistedSession {
   selectedLanguages: LanguageId[];
@@ -229,12 +294,69 @@ export default function App() {
   const [isSavedMixesOpen, setIsSavedMixesOpen] = useState(false);
   const [isNowPlayingSheetOpen, setIsNowPlayingSheetOpen] = useState(false);
   const [isMobileTuneOpen, setIsMobileTuneOpen] = useState(false);
-  const [showMobileStylesAccordion, setShowMobileStylesAccordion] = useState(false);
   const [savedMixes, setSavedMixes] = useState<SavedCustomMix[]>(() => loadInitialSavedMixes());
   const [keepScreenAwake, setKeepScreenAwake] = useState<boolean>(true);
-  const [toastBanner, setToastBanner] = useState<{ message: string; canUndo?: boolean } | null>(
-    null
-  );
+  const [hookLengthMode, setHookLengthMode] = useState<HookLengthMode>('standard');
+
+  // Repeat-Usage Memory: Liked Hooks, Blocked Track IDs, Played History & Host Hook Counter
+  const [likedTracks, setLikedTracks] = useState<SongTrack[]>(() => {
+    try {
+      const raw = localStorage.getItem(LIKED_TRACKS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SongTrack[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const [blockedTrackIds, setBlockedTrackIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(BLOCKED_IDS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as string[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const [hooksPlayedCount, setHooksPlayedCount] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(HOOKS_PLAYED_STORAGE_KEY);
+      const num = raw ? parseInt(raw, 10) : 0;
+      return Number.isFinite(num) && num >= 0 ? num : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const [playedHistoryIds, setPlayedHistoryIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(PLAYED_HISTORY_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as string[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const likedTrackIds = useMemo(() => new Set(likedTracks.map((t) => t.id)), [likedTracks]);
+  const blockedIdSet = useMemo(() => new Set(blockedTrackIds), [blockedTrackIds]);
+  const smartSuggestion = useMemo(() => getSmartTimeSuggestion(), []);
+
+  const [toastBanner, setToastBanner] = useState<{
+    message: string;
+    canUndo?: boolean;
+    canBlock?: boolean;
+  } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(() => {
     try {
@@ -251,20 +373,20 @@ export default function App() {
 
   const builderSectionRef = useRef<HTMLDivElement>(null);
 
-  const showToast = (message: string, canUndo = false) => {
+  const showToast = (message: string, canUndo = false, canBlock = false) => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToastBanner({ message, canUndo });
+    setToastBanner({ message, canUndo, canBlock });
     toastTimerRef.current = window.setTimeout(() => {
       setToastBanner(null);
       toastTimerRef.current = null;
-    }, 4000);
+    }, 4200);
   };
 
   const currentTrack: SongTrack | undefined = playlist[currentTrackIndex];
 
-  // Build playlist and transition to 'playlist' step
+  // Build playlist and transition to 'playlist' step (filtering out any permanently blocked tracks)
   const buildAndOpenSet = (
     langs = selectedLanguages,
     genres = selectedGenres,
@@ -273,7 +395,8 @@ export default function App() {
   ) => {
     const effectiveLangs: LanguageId[] = langs.length > 0 ? langs : ['hindi', 'punjabi'];
     const result = generatePartySet(effectiveLangs, genres, phase, crowd);
-    setPlaylist(result.tracks);
+    const filtered = result.tracks.filter((t) => !blockedIdSet.has(t.id));
+    setPlaylist(filtered.length > 0 ? filtered : result.tracks);
     setSkippedTracks([]);
     setPoolStats({
       totalPoolSongs: result.totalPoolSongs,
@@ -285,6 +408,109 @@ export default function App() {
     partySynth.stop();
     setStep('playlist');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // 🔄 "Fresh 20 Songs" No-Repeat Set Generator (Prioritizes unplayed tracks matching Languages + Styles + Phase + Crowd)
+  const handleFreshSet = () => {
+    hapticAction();
+    const effectiveLangs: LanguageId[] =
+      selectedLanguages.length > 0 ? selectedLanguages : ['hindi', 'punjabi'];
+    const currentSetIds = new Set(playlist.map((t) => t.id));
+    const historySet = new Set(playedHistoryIds);
+
+    // Generate candidate pool matching the room's Languages, Styles, Night Phase & Crowd
+    const baseResult = generatePartySet(effectiveLangs, selectedGenres, nightPhase, crowdSize);
+
+    // Also pull matching catalog tracks that weren't in the current 20-track slice
+    const matchingCatalog = SONG_CATALOG.filter((t) => {
+      if (blockedIdSet.has(t.id)) return false;
+      if (!effectiveLangs.includes(t.language)) return false;
+      if (selectedGenres.length > 0) {
+        const langHasSelectedGenre = selectedGenres.some((g) => g.startsWith(t.language));
+        if (langHasSelectedGenre && !selectedGenres.includes(t.genre)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    // Prioritize songs not in current playlist AND not in recent played history
+    const freshUnplayed = matchingCatalog.filter(
+      (t) => !currentSetIds.has(t.id) && !historySet.has(t.id)
+    );
+    const notInCurrentSet = matchingCatalog.filter((t) => !currentSetIds.has(t.id));
+
+    const poolToDrawFrom =
+      freshUnplayed.length >= 20
+        ? freshUnplayed
+        : notInCurrentSet.length >= 15
+          ? notInCurrentSet
+          : baseResult.tracks.filter((t) => !blockedIdSet.has(t.id));
+
+    // Shuffle candidate pool and pick 20 fresh hooks
+    const shuffled = [...poolToDrawFrom];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+
+    const fresh20 = shuffled.slice(0, 20);
+    if (fresh20.length === 0) return;
+
+    setPlaylist(fresh20);
+    setCurrentTrackIndex(0);
+    setHookElapsedSec(0);
+    setTransitionDirection(1);
+    setTransitionCount((c) => c + 1);
+    setLastActionLabel('FRESH 20 HOOKS DEALT');
+    showToast('Dealt 20 fresh, unplayed songs for your vibe!');
+  };
+
+  // ❤️ Toggle Like / Favorite on a track
+  const handleToggleLikeTrack = (track: SongTrack, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    hapticTap();
+    setLikedTracks((prev) => {
+      const exists = prev.some((t) => t.id === track.id);
+      if (exists) {
+        showToast(`Removed "${track.title}" from Liked Hooks`);
+        return prev.filter((t) => t.id !== track.id);
+      } else {
+        showToast(`❤️ Saved "${track.title}" to Liked Hooks`);
+        return [track, ...prev];
+      }
+    });
+  };
+
+  // Play all Liked Hooks as a custom set
+  const handlePlayLikedTracks = () => {
+    if (likedTracks.length === 0) return;
+    hapticAction();
+    partySynth.unlockMobileAudio();
+    setPlaylist(likedTracks);
+    setCurrentTrackIndex(0);
+    setHookElapsedSec(0);
+    setIsApprovedAndPlaying(true);
+    setIsPlaying(true);
+    setStep('playlist');
+    showToast(`Playing your ${likedTracks.length} Liked Hooks ❤️`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // 🚫 Permanently Block / Hide the last removed track so it never plays again
+  const handleBlockLastSkipped = () => {
+    if (skippedTracks.length === 0) return;
+    hapticAction();
+    const [target] = skippedTracks;
+    setBlockedTrackIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
+    setToastBanner(null);
+    showToast(`🚫 Blocked "${target.title}" — won't be suggested again`);
+  };
+
+  const handleClearBlockedTracks = () => {
+    hapticTap();
+    setBlockedTrackIds([]);
+    showToast('Reset hidden songs — all tracks restored to catalog');
   };
 
   // 1-Tap Quick Preset: Launch Hindi + Punjabi + English Car Road Trip Mix
@@ -336,6 +562,42 @@ export default function App() {
       // ignore storage errors
     }
   }, [savedMixes]);
+
+  // Persist Liked Hooks, Blocked Track IDs, Played History & Host Stats to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(LIKED_TRACKS_STORAGE_KEY, JSON.stringify(likedTracks));
+    } catch {
+      // ignore
+    }
+  }, [likedTracks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BLOCKED_IDS_STORAGE_KEY, JSON.stringify(blockedTrackIds));
+    } catch {
+      // ignore
+    }
+  }, [blockedTrackIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HOOKS_PLAYED_STORAGE_KEY, String(hooksPlayedCount));
+    } catch {
+      // ignore
+    }
+  }, [hooksPlayedCount]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PLAYED_HISTORY_STORAGE_KEY,
+        JSON.stringify(playedHistoryIds.slice(-150))
+      );
+    } catch {
+      // ignore
+    }
+  }, [playedHistoryIds]);
 
   // Parse shared WhatsApp / Deep Link URL parameters on initial load (?mix=1&langs=...&phase=...&tracks=...)
   useEffect(() => {
@@ -439,15 +701,21 @@ export default function App() {
     };
   }, [isPlaying, currentTrack, audioMode, playlist.length]);
 
-  // Hook duration timer that automatically drops into the next track's hook
+  // Hook duration timer that automatically drops into the next track's hook (respects HookLengthMode)
+  const effectiveHookDuration = useMemo(() => {
+    if (!currentTrack) return 35;
+    const base = Math.max(15, currentTrack.hookEndSec - currentTrack.hookStartSec);
+    if (hookLengthMode === 'quick') return Math.min(30, base);
+    if (hookLengthMode === 'extended') return Math.min(60, base + 15);
+    return base;
+  }, [currentTrack, hookLengthMode]);
+
   useEffect(() => {
     if (!isPlaying || !currentTrack) return;
 
-    const hookDuration = Math.max(15, currentTrack.hookEndSec - currentTrack.hookStartSec);
-
     const timer = window.setInterval(() => {
       setHookElapsedSec((prev) => {
-        if (prev + 1 >= hookDuration) {
+        if (prev + 1 >= effectiveHookDuration) {
           setCurrentTrackIndex((currIdx) =>
             playlist.length > 0 ? (currIdx + 1) % playlist.length : 0
           );
@@ -458,10 +726,16 @@ export default function App() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isPlaying, currentTrack, playlist.length]);
+  }, [isPlaying, currentTrack, playlist.length, effectiveHookDuration]);
 
   useEffect(() => {
     setHookElapsedSec(0);
+    if (isPlaying && currentTrack) {
+      setHooksPlayedCount((c) => c + 1);
+      setPlayedHistoryIds((prev) =>
+        prev.includes(currentTrack.id) ? prev : [...prev.slice(-149), currentTrack.id]
+      );
+    }
   }, [currentTrackIndex, currentTrack?.id]);
 
   // Chameleon Room Glow: Extract dominant palette from Apple Music artwork or track signature
@@ -556,6 +830,7 @@ export default function App() {
     const usedIds = new Set([
       ...remaining.map((t) => t.id),
       ...skippedTracks.map((t) => t.id),
+      ...blockedTrackIds,
       removed.id,
     ]);
     const replacement = SONG_CATALOG.find(
@@ -581,7 +856,7 @@ export default function App() {
       setCurrentTrackIndex(0);
     }
 
-    showToast(`Removed "${removed.title}"`, true);
+    showToast(`Removed "${removed.title}"`, true, true);
   };
 
   // Restore last skipped track
@@ -1373,18 +1648,87 @@ export default function App() {
                 </div>
               )}
 
-              {/* Step Progress Bar */}
-              <div className="flex items-center justify-between gap-2 pb-3 sm:pb-6 border-b border-white/[0.07] overflow-x-auto no-scrollbar">
-                <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-mono-tabular whitespace-nowrap">
-                  <span className="text-[#E5A93C] font-semibold">01 / 04 · LANGUAGES</span>
-                  <span className="text-zinc-600">·</span>
-                  <span className="text-zinc-500">02. STYLES</span>
-                  <span className="text-zinc-600 hidden sm:inline">·</span>
-                  <span className="text-zinc-500 hidden sm:inline">03. PHASE</span>
-                  <span className="text-zinc-600 hidden sm:inline">·</span>
-                  <span className="text-zinc-500 hidden sm:inline">04. SIZE</span>
+              {/* 🕒 Smart Time-of-Day & Day-of-Week "Right Now" Suggestion Card */}
+              <div className="mb-5 p-3.5 sm:p-4 rounded-2xl bg-[#0E1017] border border-white/[0.09] flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[10px] sm:text-xs font-mono-tabular uppercase tracking-wider text-[#E5A93C] font-semibold flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>{smartSuggestion.badge}</span>
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold text-[#F5F3EF] mt-0.5">
+                    {smartSuggestion.title}
+                  </div>
+                  <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">
+                    {smartSuggestion.subtitle}
+                  </div>
                 </div>
-                <span className="text-[11px] sm:text-xs font-mono-tabular text-zinc-400 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticAction();
+                    setSelectedLanguages(smartSuggestion.languages);
+                    setSelectedGenres(smartSuggestion.genres);
+                    setNightPhase(smartSuggestion.phase);
+                    setCrowdSize(smartSuggestion.crowd);
+                    buildAndOpenSet(
+                      smartSuggestion.languages,
+                      smartSuggestion.genres,
+                      smartSuggestion.phase,
+                      smartSuggestion.crowd
+                    );
+                    showToast(`Loaded ${smartSuggestion.title}`);
+                  }}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5A93C]/50 bg-[#E5A93C]/15 hover:bg-[#E5A93C] text-[#E5A93C] hover:text-[#070709] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Load Right Now Mix</span>
+                </button>
+              </div>
+
+              {/* Interactive 4-Step USP Curation Progress Bar (Visible on Both Smartphones & Desktop) */}
+              <div className="flex items-center justify-between gap-2 pb-3 sm:pb-6 border-b border-white/[0.07] overflow-x-auto no-scrollbar">
+                <div className="flex items-center gap-1.5 sm:gap-3 text-[11px] sm:text-xs font-mono-tabular whitespace-nowrap">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#E5A93C] text-[#070709] font-bold">
+                    01. LANGUAGES
+                  </span>
+                  <span className="text-zinc-600">→</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap();
+                      setStep(2);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 transition-colors cursor-pointer"
+                  >
+                    02. MUSIC STYLES
+                  </button>
+                  <span className="text-zinc-600">→</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap();
+                      setStep(3);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 transition-colors cursor-pointer"
+                  >
+                    03. PARTY PHASE
+                  </button>
+                  <span className="text-zinc-600">→</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticTap();
+                      setStep(4);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 transition-colors cursor-pointer"
+                  >
+                    04. CROWD SIZE
+                  </button>
+                </div>
+                <span className="text-[11px] sm:text-xs font-mono-tabular text-[#E5A93C] shrink-0">
                   {selectedLanguages.length} selected
                 </span>
               </div>
@@ -1398,7 +1742,7 @@ export default function App() {
                     01. What languages is the room feeling?
                   </h2>
                   <p className="text-zinc-400 text-xs sm:text-base mt-1 sm:mt-2">
-                    Select one or more languages to blend into tonight’s set.
+                    Step 1 of 4 · Select your languages, then pick music styles (Romantic, Party, Sufi, Retro), party phase, and crowd size.
                   </p>
                 </div>
 
@@ -1424,7 +1768,7 @@ export default function App() {
                     }}
                     className="hidden md:inline-flex px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 transition-all items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
                   >
-                    <span>Next: Sonic Styles</span>
+                    <span>Next: Music Styles</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -1508,164 +1852,24 @@ export default function App() {
                 })}
               </div>
 
-              {/* ===============================================================
-                  SMARTPHONE 1-SCREEN "PICK & PLAY" VIBE SELECTOR (< 640px)
-                  Lets phone users pick Languages + Vibe on ONE screen and play!
-              =============================================================== */}
-              <div className="md:hidden mt-6 pt-5 border-t border-white/[0.08]">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-display text-lg font-bold text-[#F5F3EF]">
-                    02. Pick the Vibe
-                  </h3>
-                  <span className="text-xs text-zinc-400">Tap one</span>
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  {[
-                    {
-                      id: 'peak' as NightPhaseId,
-                      title: 'House Party',
-                      sub: 'Dancefloor hits',
-                    },
-                    {
-                      id: 'road_trip' as NightPhaseId,
-                      title: 'Car Road Trip',
-                      sub: 'Highway singalongs',
-                    },
-                    {
-                      id: 'only_bangers' as NightPhaseId,
-                      title: 'Only Bangers',
-                      sub: 'Non-stop high energy',
-                    },
-                    {
-                      id: 'warming_down_proxy' as unknown as NightPhaseId,
-                      realId: 'warming_up' as NightPhaseId,
-                      title: 'Chill / Warm Up',
-                      sub: 'Smooth & melodic',
-                    },
-                  ].map((vibeItem) => {
-                    const targetPhase =
-                      'realId' in vibeItem && vibeItem.realId ? vibeItem.realId : vibeItem.id;
-                    const isSelected = nightPhase === targetPhase;
-                    return (
-                      <button
-                        key={vibeItem.title}
-                        type="button"
-                        onClick={() => {
-                          hapticTap();
-                          setNightPhase(targetPhase);
-                          if (targetPhase === 'road_trip') {
-                            setSelectedGenres([
-                              'hindi_roadtrip',
-                              'punjabi_roadtrip',
-                              'english_roadtrip',
-                            ]);
-                          } else {
-                            setSelectedGenres([]);
-                          }
-                        }}
-                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                          isSelected
-                            ? 'border-[#E5A93C] bg-[#E5A93C]/15 text-[#F5F3EF]'
-                            : 'border-white/[0.08] bg-[#0C0D12] text-zinc-300'
-                        }`}
-                      >
-                        <div className="font-display text-sm font-bold text-[#F5F3EF] flex items-center justify-between">
-                          <span>{vibeItem.title}</span>
-                          {isSelected && <Check className="w-4 h-4 text-[#E5A93C]" />}
-                        </div>
-                        <div className="text-[11px] text-zinc-400 mt-0.5">{vibeItem.sub}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Optional Collapsible Style Filter on Smartphones */}
-                <div className="mt-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      hapticTap();
-                      setShowMobileStylesAccordion((v) => !v);
-                    }}
-                    className="text-xs text-zinc-400 hover:text-[#E5A93C] underline underline-offset-4 cursor-pointer"
-                  >
-                    {showMobileStylesAccordion
-                      ? 'Hide specific music styles'
-                      : '+ Optional: Pick specific styles (Dance, Retro, Romantic...)'}
-                  </button>
-
-                  {showMobileStylesAccordion && (
-                    <div className="mt-3 p-3.5 rounded-2xl bg-[#0C0D12] border border-white/[0.08] space-y-3">
-                      {step2LanguageConfigs.map((langCfg) => (
-                        <div key={langCfg.id}>
-                          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
-                            {langCfg.label}
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {langCfg.genres.map((g) => {
-                              const active = selectedGenres.includes(g.id);
-                              return (
-                                <button
-                                  key={g.id}
-                                  type="button"
-                                  onClick={() => {
-                                    hapticTap();
-                                    toggleGenre(g.id);
-                                  }}
-                                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
-                                    active
-                                      ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709] font-semibold'
-                                      : 'border-white/10 bg-white/[0.03] text-zinc-300'
-                                  }`}
-                                >
-                                  {g.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Smartphone Thumb-Zone 1-Tap "Start Playing Mix" Sticky CTA (Sits cleanly above iOS Bottom Tab Bar) */}
+              {/* Smartphone Thumb-Zone Sticky CTA -> Advances to Step 02: Music Styles (Romantic, Party, Sufi, Retro...) */}
               <div className="md:hidden fixed bottom-above-ios-tab left-0 right-0 z-30 px-4 pt-2 pb-2 bg-gradient-to-t from-[#070709] via-[#070709]/95 to-transparent pointer-events-none">
                 <button
                   type="button"
                   onClick={() => {
                     hapticAction();
-                    partySynth.unlockMobileAudio();
-                    const effectiveLangs: LanguageId[] =
-                      selectedLanguages.length > 0 ? selectedLanguages : ['hindi', 'punjabi'];
                     if (selectedLanguages.length === 0) {
-                      setSelectedLanguages(effectiveLangs);
+                      setSelectedLanguages(['hindi', 'punjabi']);
                     }
-                    const result = generatePartySet(
-                      effectiveLangs,
-                      selectedGenres,
-                      nightPhase,
-                      crowdSize
-                    );
-                    setPlaylist(result.tracks);
-                    setSkippedTracks([]);
-                    setPoolStats({
-                      totalPoolSongs: result.totalPoolSongs,
-                      totalPoolMinutes: result.totalPoolMinutes,
-                    });
-                    setCurrentTrackIndex(0);
-                    setHookElapsedSec(0);
-                    setIsApprovedAndPlaying(true);
-                    setIsPlaying(true);
-                    setStep('playlist');
+                    setStep(2);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   className="pointer-events-auto w-full min-h-[52px] rounded-2xl bg-[#E5A93C] text-[#070709] text-sm font-extrabold uppercase tracking-wider shadow-[0_12px_40px_rgba(229,169,60,0.35)] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  <Play className="w-4 h-4 fill-[#070709]" />
-                  <span>Start Playing Mix ({selectedLanguages.length || 2} Languages)</span>
+                  <span>
+                    Next: Music Styles (Romantic, Party, Sufi)
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </section>
@@ -1682,30 +1886,29 @@ export default function App() {
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -14, filter: 'blur(4px)' }}
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-[1280px] mx-auto px-4 sm:px-10 py-6 sm:py-10 pb-28"
+            className="max-w-[1280px] mx-auto px-4 sm:px-10 py-6 sm:py-10 pb-36"
           >
             {/* Step Progress Header */}
-            <div className="flex items-center justify-between gap-3 pb-4 sm:pb-6 border-b border-white/[0.07]">
+            <div className="flex items-center justify-between gap-3 pb-4 sm:pb-6 border-b border-white/[0.07] overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="min-h-[38px] text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
+                className="min-h-[38px] text-xs font-mono-tabular uppercase tracking-wider text-zinc-400 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Languages</span>
+                <span>01. Languages</span>
               </button>
 
-              <div className="flex items-center gap-3">
-                <span className="text-[11px] sm:text-xs font-mono-tabular text-[#E5A93C]">
-                  02 / 04 · STYLES
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <span className="px-2.5 py-1 rounded-lg bg-[#E5A93C] text-[#070709] text-[11px] sm:text-xs font-mono-tabular font-bold">
+                  02 / 04 · MUSIC STYLES
                 </span>
                 <button
                   type="button"
-                  onClick={resetWizard}
-                  aria-label="Reset wizard"
-                  className="w-9 h-9 rounded-full border border-white/10 hover:border-white/30 flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                  onClick={() => setStep(3)}
+                  className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-[11px] sm:text-xs font-mono-tabular text-zinc-300 cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  03. Phase →
                 </button>
               </div>
             </div>
@@ -1717,10 +1920,14 @@ export default function App() {
                   className="font-display font-bold text-[#F5F3EF] tracking-tight"
                   style={{ fontSize: 'clamp(1.75rem, 4vw, 3.5rem)' }}
                 >
-                  02. What kind of music?
+                  02. What kind of music do you want to listen to?
                 </h1>
                 <p className="text-zinc-400 text-sm sm:text-lg mt-1.5 sm:mt-2">
-                  Optional. Pick specific styles like Dance, Retro, Romantic, Sufi, or Desi Hip-Hop—or skip a language to take anything in it.
+                  Pick specific moods like <span className="text-[#F5F3EF] font-medium">Party / Dance</span>,{' '}
+                  <span className="text-[#F5F3EF] font-medium">Romantic</span>,{' '}
+                  <span className="text-[#F5F3EF] font-medium">Sufi</span>,{' '}
+                  <span className="text-[#F5F3EF] font-medium">Retro</span>, or{' '}
+                  <span className="text-[#F5F3EF] font-medium">Desi Hip-Hop</span>—or leave blank to blend all styles.
                 </p>
               </div>
 
@@ -1732,9 +1939,94 @@ export default function App() {
                 }}
                 className="hidden md:inline-flex px-7 py-3.5 rounded-xl bg-[#E5A93C] text-[#070709] text-sm font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all items-center gap-2.5 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_10px_30px_rgba(229,169,60,0.2)]"
               >
-                <span>Next: Night Phase</span>
+                <span>Next: Party Phase</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
+            </div>
+
+            {/* 1-Tap Mood Quick-Select Pills across Selected Languages */}
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              {[
+                {
+                  label: '🔥 Party & Dance',
+                  matchIds: [
+                    'hindi_dance',
+                    'punjabi_bhangra',
+                    'english_dance',
+                    'south_kuthu',
+                    'garba_raas',
+                  ],
+                },
+                {
+                  label: '❤️ Romantic',
+                  matchIds: ['hindi_romantic', 'punjabi_romantic', 'south_melody'],
+                },
+                {
+                  label: '✨ Sufi & Soul',
+                  matchIds: ['hindi_sufi', 'punjabi_romantic'],
+                },
+                {
+                  label: '🕺 Retro & Throwback',
+                  matchIds: ['hindi_retro', 'english_throwback', 'garba_folk'],
+                },
+                {
+                  label: '🎤 Desi Hip-Hop & Pop',
+                  matchIds: ['hindi_hiphop', 'punjabi_hiphop', 'english_hiphop', 'south_anirudh'],
+                },
+                {
+                  label: '🚗 Car Road Trip',
+                  matchIds: ['hindi_roadtrip', 'punjabi_roadtrip', 'english_roadtrip'],
+                },
+              ].map((moodPreset) => {
+                const availableInSelectedLangs = step2LanguageConfigs
+                  .flatMap((l) => l.genres.map((g) => g.id))
+                  .filter((id) => moodPreset.matchIds.includes(id));
+
+                if (availableInSelectedLangs.length === 0) return null;
+
+                const allActive = availableInSelectedLangs.every((id) =>
+                  selectedGenres.includes(id)
+                );
+
+                return (
+                  <button
+                    key={moodPreset.label}
+                    type="button"
+                    onClick={() => {
+                      hapticTap();
+                      if (allActive) {
+                        setSelectedGenres((prev) =>
+                          prev.filter((id) => !availableInSelectedLangs.includes(id))
+                        );
+                      } else {
+                        setSelectedGenres((prev) =>
+                          Array.from(new Set([...prev, ...availableInSelectedLangs]))
+                        );
+                      }
+                    }}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      allActive
+                        ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709] shadow-[0_6px_20px_rgba(229,169,60,0.25)]'
+                        : 'border-white/15 bg-[#0E1016] text-zinc-200 hover:border-[#E5A93C]/60'
+                    }`}
+                  >
+                    {moodPreset.label}
+                  </button>
+                );
+              })}
+
+              {selectedGenres.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTap();
+                    setSelectedGenres([]);
+                  }}
+                  className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-mono-tabular text-zinc-400 hover:text-white border border-white/10 cursor-pointer"
+                >
+                  Clear ({selectedGenres.length})
+                </button>
+              )}
             </div>
 
             {/* Genre Cards Grouped by Selected Language (2-Column Grid on Smartphones) */}
@@ -1743,7 +2035,7 @@ export default function App() {
                 <div key={langConfig.id} className="pt-5 sm:pt-6 border-t border-white/[0.06] first:border-t-0 first:pt-0">
                   <div className="flex items-center justify-between mb-3.5 sm:mb-4">
                     <h2 className="font-display text-base sm:text-lg font-bold uppercase tracking-wider text-[#E5A93C]">
-                      {langConfig.label}
+                      {langConfig.label} Styles
                     </h2>
                     <span className="text-[11px] sm:text-xs font-mono-tabular text-zinc-500">
                       {langConfig.readyCount} tracks
@@ -1793,7 +2085,7 @@ export default function App() {
 
                           <div className="mt-4 sm:mt-6 flex items-center justify-between text-[11px] sm:text-xs font-mono-tabular text-zinc-400">
                             <span>{genre.readyCount} ready</span>
-                            {isSelected && <span className="text-[#E5A93C]">Active</span>}
+                            {isSelected && <span className="text-[#E5A93C]">Selected</span>}
                           </div>
                         </motion.button>
                       );
@@ -1803,8 +2095,8 @@ export default function App() {
               ))}
             </div>
 
-            {/* Smartphone Thumb-Zone Sticky Continue CTA */}
-            <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 px-4 pt-2 pb-safe bg-gradient-to-t from-[#070709] via-[#070709]/95 to-transparent pointer-events-none">
+            {/* Smartphone Thumb-Zone Sticky Continue CTA -> Advances to Step 03: Party Phase */}
+            <div className="md:hidden fixed bottom-above-ios-tab left-0 right-0 z-30 px-4 pt-2 pb-2 bg-gradient-to-t from-[#070709] via-[#070709]/95 to-transparent pointer-events-none">
               <button
                 type="button"
                 onClick={() => {
@@ -1812,10 +2104,10 @@ export default function App() {
                   setStep(3);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="pointer-events-auto w-full min-h-[50px] rounded-2xl bg-[#E5A93C] text-[#070709] text-xs font-extrabold uppercase tracking-wider shadow-[0_12px_40px_rgba(229,169,60,0.35)] flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
+                className="pointer-events-auto w-full min-h-[52px] rounded-2xl bg-[#E5A93C] text-[#070709] text-sm font-extrabold uppercase tracking-wider shadow-[0_12px_40px_rgba(229,169,60,0.35)] flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
               >
                 <span>
-                  Next: Night Phase{' '}
+                  Next: Party Phase{' '}
                   {selectedGenres.length > 0 ? `(${selectedGenres.length} Styles)` : '(All Styles)'}
                 </span>
                 <ArrowRight className="w-4 h-4" />
@@ -2042,23 +2334,40 @@ export default function App() {
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
             className="max-w-[1280px] mx-auto px-3.5 sm:px-10 py-4 sm:py-10 pb-24"
           >
-            {/* Top Sub-bar */}
+            {/* Top Sub-bar showing all 4 Curation Choices (Languages · Music Styles · Party Phase · Crowd Size) */}
             <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 pb-3 sm:pb-6 border-b border-white/[0.07]">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="text-xs font-medium text-zinc-300 hover:text-[#F5F3EF] inline-flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
-              >
-                <Sliders className="w-3.5 h-3.5 text-[#E5A93C]" />
-                <span>← Change Languages &amp; Vibe</span>
-              </button>
-
-              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono-tabular text-zinc-400 truncate">
-                <span className="truncate">
-                  {selectedLanguages.map((l) => l.toUpperCase()).join(' · ')}
-                </span>
-                <span>·</span>
-                <span className="text-[#E5A93C] shrink-0">{activePhaseLabel}</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Sliders className="w-3 h-3 text-[#E5A93C]" />
+                  <span>01. {selectedLanguages.map((l) => l.toUpperCase()).join(' + ')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <span>
+                    02. {selectedGenres.length > 0 ? `${selectedGenres.length} Styles` : 'All Styles'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-medium text-[#E5A93C] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <span>03. {activePhaseLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep(4)}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[11px] font-medium text-zinc-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <span>04. {activeCrowdLabel} Guests</span>
+                </button>
               </div>
             </div>
 
@@ -2353,6 +2662,30 @@ export default function App() {
                           <SkipForward className="w-4 h-4" />
                         </motion.button>
 
+                        {/* ❤️ 1-Tap Like Hook Button inside Live Player Console */}
+                        <motion.button
+                          whileTap={{ scale: 0.9 }}
+                          type="button"
+                          onClick={(e) => handleToggleLikeTrack(currentTrack, e)}
+                          aria-label={
+                            likedTrackIds.has(currentTrack.id)
+                              ? 'Remove from Liked Hooks'
+                              : 'Save to Liked Hooks'
+                          }
+                          title="Save to your Liked Hooks"
+                          className={`w-11 h-11 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                            likedTrackIds.has(currentTrack.id)
+                              ? 'border-rose-500/50 bg-rose-500/15 text-rose-400'
+                              : 'border-white/10 hover:border-rose-400/40 bg-white/[0.03] text-zinc-300 hover:text-rose-400'
+                          }`}
+                        >
+                          <Heart
+                            className={`w-4 h-4 ${
+                              likedTrackIds.has(currentTrack.id) ? 'fill-rose-400 text-rose-400' : ''
+                            }`}
+                          />
+                        </motion.button>
+
                         <button
                           type="button"
                           onClick={() => {
@@ -2417,11 +2750,11 @@ export default function App() {
                 Replaces 11 crowded buttons on phones with 3 effortless buttons!
             =============================================================== */}
             <div className="sm:hidden mt-4">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   onClick={handleEmergencyPeakDrop}
-                  className="min-h-[42px] px-3 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(229,169,60,0.3)] active:scale-95 transition-transform cursor-pointer"
+                  className="min-h-[42px] px-2.5 py-2 rounded-xl bg-[#E5A93C] text-[#070709] text-[11px] font-extrabold uppercase tracking-wider flex items-center justify-center gap-1 shadow-[0_0_20px_rgba(229,169,60,0.3)] active:scale-95 transition-transform cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5 fill-[#070709] shrink-0" />
                   <span>Banger</span>
@@ -2429,8 +2762,18 @@ export default function App() {
 
                 <button
                   type="button"
+                  onClick={handleFreshSet}
+                  className="min-h-[42px] px-2.5 py-2 rounded-xl border border-[#E5A93C]/40 bg-[#E5A93C]/10 text-[11px] font-bold uppercase tracking-wider text-[#E5A93C] flex items-center justify-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                  title="Deal 20 fresh unplayed songs matching your vibe"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                  <span>Fresh 20</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleShufflePlaylist}
-                  className="min-h-[42px] px-3 py-2 rounded-xl border border-white/15 bg-[#0E1016] text-xs font-semibold uppercase tracking-wider text-[#F5F3EF] flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+                  className="min-h-[42px] px-2.5 py-2 rounded-xl border border-white/15 bg-[#0E1016] text-[11px] font-semibold uppercase tracking-wider text-[#F5F3EF] flex items-center justify-center gap-1 active:scale-95 transition-transform cursor-pointer"
                 >
                   <Shuffle className="w-3.5 h-3.5 text-[#E5A93C] shrink-0" />
                   <span>Shuffle</span>
@@ -2442,14 +2785,14 @@ export default function App() {
                     hapticTap();
                     setIsMobileTuneOpen((v) => !v);
                   }}
-                  className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer ${
+                  className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-[11px] font-semibold uppercase tracking-wider flex items-center justify-center gap-1 active:scale-95 transition-transform cursor-pointer ${
                     isMobileTuneOpen
                       ? 'border-[#E5A93C] bg-[#E5A93C]/15 text-[#E5A93C]'
                       : 'border-white/15 bg-[#0E1016] text-zinc-300'
                   }`}
                 >
                   <Sliders className="w-3.5 h-3.5 text-[#E5A93C] shrink-0" />
-                  <span>Tune Vibe</span>
+                  <span>Tune</span>
                 </button>
               </div>
 
@@ -2465,7 +2808,7 @@ export default function App() {
                     <div className="mt-2.5 p-3.5 rounded-2xl bg-[#0E1016] border border-white/10 space-y-3">
                       <div>
                         <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-                          Switch Vibe
+                          Switch Party Phase
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {NIGHT_PHASES.map((phase) => (
@@ -2485,7 +2828,9 @@ export default function App() {
                                   phase.id,
                                   crowdSize
                                 );
-                                setPlaylist(updated.tracks);
+                                setPlaylist(
+                                  updated.tracks.filter((t) => !blockedIdSet.has(t.id))
+                                );
                                 setPoolStats({
                                   totalPoolSongs: updated.totalPoolSongs,
                                   totalPoolMinutes: updated.totalPoolMinutes,
@@ -2499,6 +2844,37 @@ export default function App() {
                               }`}
                             >
                               {phase.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* ⏱️ Hook Cut Length Selector (30s Quick / 45s Standard / 60s Extended) */}
+                      <div className="pt-2.5 border-t border-white/[0.07]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                          Chorus Hook Cut Length
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { id: 'quick' as HookLengthMode, label: '30s Quick' },
+                            { id: 'standard' as HookLengthMode, label: '45s Standard' },
+                            { id: 'extended' as HookLengthMode, label: '60s Full Vibe' },
+                          ].map((mode) => (
+                            <button
+                              key={mode.id}
+                              type="button"
+                              onClick={() => {
+                                hapticTap();
+                                setHookLengthMode(mode.id);
+                                showToast(`Hook Cut Length: ${mode.label}`);
+                              }}
+                              className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                                hookLengthMode === mode.id
+                                  ? 'border-[#E5A93C] bg-[#E5A93C] text-[#070709]'
+                                  : 'border-white/10 bg-white/[0.03] text-zinc-300'
+                              }`}
+                            >
+                              {mode.label}
                             </button>
                           ))}
                         </div>
@@ -2532,7 +2908,7 @@ export default function App() {
                           className="px-3 py-1.5 rounded-xl border border-white/15 bg-white/[0.04] text-xs font-medium text-[#F5F3EF] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Bookmark className="w-3.5 h-3.5 text-[#E5A93C]" />
-                          <span>Save / Load Mix ({savedMixes.length})</span>
+                          <span>Saved &amp; Stats ({savedMixes.length})</span>
                         </button>
 
                         <button
@@ -2615,6 +2991,16 @@ export default function App() {
                   <Zap className="w-3.5 h-3.5 fill-[#070709]" />
                   <span>Peak Drop</span>
                 </motion.button>
+
+                <button
+                  type="button"
+                  onClick={handleFreshSet}
+                  className="min-h-[38px] px-4 py-2 rounded-xl border border-[#E5A93C]/50 hover:border-[#E5A93C] bg-[#E5A93C]/10 text-xs font-semibold uppercase tracking-wider text-[#E5A93C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Deal 20 fresh unplayed songs matching your selected Languages, Styles, Phase & Crowd"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Fresh 20 Songs</span>
+                </button>
 
                 <button
                   type="button"
@@ -2771,6 +3157,7 @@ export default function App() {
                       totalTracks={playlist.length}
                       isCurrent={isCurrent}
                       isPlaying={isPlaying}
+                      isLiked={likedTrackIds.has(track.id)}
                       chameleonTheme={chameleonTheme}
                       onSelectTrack={(selectedIdx) => {
                         partySynth.unlockMobileAudio();
@@ -2783,6 +3170,7 @@ export default function App() {
                       }}
                       onPlayNext={handlePlayNext}
                       onRemoveTrack={handleRemoveTrack}
+                      onToggleLike={handleToggleLikeTrack}
                       onMoveTrack={moveTrack}
                       onDragStart={(dragIdx) => setDraggedIdx(dragIdx)}
                       onDropAt={(dropIdx) => {
@@ -2812,7 +3200,7 @@ export default function App() {
               })}
             </div>
 
-            {/* Floating 4-Second Undo / Action Toast Banner */}
+            {/* Floating 4-Second Undo / Block Action Toast Banner */}
             <AnimatePresence>
               {toastBanner && (
                 <motion.div
@@ -2821,7 +3209,7 @@ export default function App() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 16, scale: 0.95 }}
                   transition={{ duration: 0.2 }}
-                  className="fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl bg-[#161822]/95 backdrop-blur-xl border border-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center gap-3 max-w-[92vw]"
+                  className="fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl bg-[#161822]/95 backdrop-blur-xl border border-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.85)] flex items-center gap-2.5 max-w-[94vw]"
                 >
                   <span className="text-xs font-medium text-[#F5F3EF] truncate">
                     {toastBanner.message}
@@ -2836,6 +3224,17 @@ export default function App() {
                       className="px-2.5 py-1 rounded-lg bg-[#E5A93C] text-[#070709] text-[11px] font-mono-tabular font-bold uppercase tracking-wider shrink-0 cursor-pointer active:scale-95 transition-transform"
                     >
                       Undo
+                    </button>
+                  )}
+                  {toastBanner.canBlock && skippedTracks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleBlockLastSkipped}
+                      className="px-2.5 py-1 rounded-lg border border-rose-500/40 bg-rose-500/15 text-rose-300 text-[11px] font-mono-tabular font-semibold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-transform"
+                      title="Never suggest this song again"
+                    >
+                      <Ban className="w-3 h-3" />
+                      <span>Never Play</span>
                     </button>
                   )}
                 </motion.div>
@@ -2982,10 +3381,15 @@ export default function App() {
         currentPlaylist={playlist}
         currentLanguages={selectedLanguages}
         currentNightPhase={nightPhase}
+        likedTracks={likedTracks}
+        blockedCount={blockedTrackIds.length}
+        hooksPlayedCount={hooksPlayedCount}
         onSaveCurrentMix={handleSaveCurrentMix}
         onLoadSavedMix={handleLoadSavedMix}
         onDeleteSavedMix={handleDeleteSavedMix}
         onShareMix={handleShareMix}
+        onPlayLikedTracks={handlePlayLikedTracks}
+        onClearBlockedTracks={handleClearBlockedTracks}
       />
 
       {/* =====================================================================

@@ -6,6 +6,7 @@ import {
   X,
   ListPlus,
   Trash2,
+  Heart,
 } from 'lucide-react';
 import { SongTrack } from '../data/songs';
 import { EnergyBars } from './EnergyBars';
@@ -18,10 +19,12 @@ interface SwipeableTrackRowProps {
   totalTracks: number;
   isCurrent: boolean;
   isPlaying: boolean;
+  isLiked?: boolean;
   chameleonTheme: ChameleonTheme;
   onSelectTrack: (idx: number) => void;
   onPlayNext: (trackId: string, idx: number) => void;
   onRemoveTrack: (trackId: string, idx: number, e?: React.MouseEvent) => void;
+  onToggleLike?: (track: SongTrack, e: React.MouseEvent) => void;
   onMoveTrack: (idx: number, direction: -1 | 1, e: React.MouseEvent) => void;
   onDragStart: (idx: number) => void;
   onDropAt: (idx: number) => void;
@@ -36,10 +39,12 @@ export const SwipeableTrackRow: React.FC<SwipeableTrackRowProps> = ({
   totalTracks,
   isCurrent,
   isPlaying,
+  isLiked = false,
   chameleonTheme,
   onSelectTrack,
   onPlayNext,
   onRemoveTrack,
+  onToggleLike,
   onMoveTrack,
   onDragStart,
   onDropAt,
@@ -273,8 +278,8 @@ export const SwipeableTrackRow: React.FC<SwipeableTrackRowProps> = ({
           </div>
         </div>
 
-        {/* Right: VU Energy Bars + Hook Timestamp Window (Desktop) + Reorder + 44x44pt Skip [X] */}
-        <div className="flex items-center gap-1.5 sm:gap-8 shrink-0">
+        {/* Right: VU Energy Bars + Hook Timestamp Window (Desktop) + Reorder + Heart [Like] + 44x44pt Skip [X] */}
+        <div className="flex items-center gap-1 sm:gap-6 shrink-0">
           <div className="hidden sm:block">
             <EnergyBars
               energy={track.energy}
@@ -315,6 +320,26 @@ export const SwipeableTrackRow: React.FC<SwipeableTrackRowProps> = ({
               <ArrowDown className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {onToggleLike && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                hapticTap();
+                onToggleLike(track, e);
+              }}
+              aria-label={isLiked ? `Unlike ${track.title}` : `Like ${track.title}`}
+              title={isLiked ? 'Saved in Liked Hooks' : 'Save to Liked Hooks'}
+              className={`w-11 h-11 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                isLiked
+                  ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+                  : 'border-white/10 hover:border-white/30 text-zinc-400 hover:text-rose-400'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${isLiked ? 'fill-rose-400 text-rose-400' : ''}`} />
+            </button>
+          )}
 
           <button
             type="button"
